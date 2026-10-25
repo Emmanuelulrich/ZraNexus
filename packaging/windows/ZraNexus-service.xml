@@ -1,0 +1,27 @@
+<!-- Service Windows « ZraNexus » (WinSW 2.12). Installé dans {app}\service à côté de ZraNexus-service.exe. -->
+<service>
+  <id>ZraNexus</id>
+  <name>ZraNexus</name>
+  <description>Serveur de cartographie réseau ZraNexus : interface web, API, surveillance des équipements.</description>
+  <executable>%BASE%\..\ZraNexus.exe</executable>
+  <arguments>serveur</arguments>
+  <workingdirectory>%BASE%\..</workingdirectory>
+
+  <!-- La base doit être démarrée avant le serveur -->
+  <depend>ZraNexus-DB</depend>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+
+  <!-- Redémarrage automatique en cas d'arrêt inattendu -->
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+
+  <logpath>%ProgramData%\ZraNexus\journaux</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

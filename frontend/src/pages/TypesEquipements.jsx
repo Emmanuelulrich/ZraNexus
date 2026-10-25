@@ -9,7 +9,7 @@ function TypesEquipements() {
 
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };
-  const apiUrl = import.meta.env.VITE_API_URL;
+  const apiUrl = import.meta.env.VITE_API_URL || ""; // vide = même origine (nginx relaie /uploads)
 
   const chargerTypes = async () => {
     try {

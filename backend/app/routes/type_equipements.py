@@ -14,10 +14,11 @@ from app.schemas.type_equipement import (
 )
 from app.auth.security import get_current_user
 from app.routes.permissions import require_admin
+from app.config import UPLOADS_DIR
 
 router = APIRouter(prefix="/api/type-equipements", tags=["type_equipements"])
 
-DOSSIER_ICONES = "uploads/icones_types"
+DOSSIER_ICONES = os.path.join(UPLOADS_DIR, "icones_types")
 os.makedirs(DOSSIER_ICONES, exist_ok=True)
 
 
@@ -114,7 +115,7 @@ def upload_icone_type_equipement(
     with open(chemin_disque, "wb") as buffer:
         shutil.copyfileobj(fichier.file, buffer)
 
-    type_equipement.icone = f"/{DOSSIER_ICONES}/{nom_fichier}"
+    type_equipement.icone = f"/uploads/icones_types/{nom_fichier}"  # URL web, indépendante du dossier disque
     db.commit()
     db.refresh(type_equipement)
     return type_equipement

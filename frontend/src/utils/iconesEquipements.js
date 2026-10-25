@@ -1,5 +1,5 @@
 // Icônes des équipements (mêmes règles que la carte) : icône personnalisée du type, sinon icône de sa catégorie.
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL || ""; // vide = même origine (nginx relaie /uploads)
 
 function normaliser(texte) {
   return (texte || "")

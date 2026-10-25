@@ -1,16 +1,20 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
+import { Icone, Logo } from "../components/Icones";
+import "./login.css";
 
 function Login() {
   const [identifiant, setIdentifiant] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [erreur, setErreur] = useState("");
+  const [envoi, setEnvoi] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErreur("");
+    setEnvoi(true);
 
     try {
       const formData = new URLSearchParams();
@@ -23,40 +27,41 @@ function Login() {
 
       localStorage.setItem("token", response.data.access_token);
       navigate("/");
-    } catch (err) {
+    } catch {
       setErreur("Identifiant ou mot de passe incorrect.");
+    } finally {
+      setEnvoi(false);
     }
   };
 
   return (
-    <div style={{ maxWidth: "320px", margin: "100px auto", fontFamily: "sans-serif" }}>
-      <h2>Connexion à ZraNexus</h2>
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: "10px" }}>
-          <label>Identifiant</label>
-          <input
-            type="text"
-            value={identifiant}
-            onChange={(e) => setIdentifiant(e.target.value)}
-            style={{ width: "100%", padding: "8px" }}
-            required
-          />
-        </div>
-        <div style={{ marginBottom: "10px" }}>
-          <label>Mot de passe</label>
-          <input
-            type="password"
-            value={motDePasse}
-            onChange={(e) => setMotDePasse(e.target.value)}
-            style={{ width: "100%", padding: "8px" }}
-            required
-          />
-        </div>
-        {erreur && <p style={{ color: "red" }}>{erreur}</p>}
-        <button type="submit" style={{ width: "100%", padding: "10px" }}>
-          Se connecter
-        </button>
-      </form>
+    <div className="lg">
+      <div className="lg-carte">
+        <Logo taille={190} variante="complet" className="lg-logo" />
+        <h1>Connexion</h1>
+        <p className="lg-sous-titre">Plateforme de cartographie réseau</p>
+
+        <form onSubmit={handleSubmit}>
+          <label className="lg-champ">
+            <span>Identifiant</span>
+            <div>
+              <Icone nom="utilisateur" taille={18} />
+              <input type="text" value={identifiant} onChange={(e) => setIdentifiant(e.target.value)} autoComplete="username" required autoFocus />
+            </div>
+          </label>
+          <label className="lg-champ">
+            <span>Mot de passe</span>
+            <div>
+              <Icone nom="cadenas" taille={18} />
+              <input type="password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} autoComplete="current-password" required />
+            </div>
+          </label>
+          {erreur && <p className="lg-erreur">{erreur}</p>}
+          <button type="submit" className="lg-bouton" disabled={envoi}>
+            {envoi ? "Connexion…" : "Se connecter"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

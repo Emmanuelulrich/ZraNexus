@@ -1,0 +1,86 @@
+/* Barre d'options d'affichage de la zone de travail */
+.topo-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #e6ebf5;
+  box-shadow: 0 10px 24px -12px rgba(15, 31, 107, 0.4);
+  font-family: var(--police);
+}
+
+.topo-options button {
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #14205a;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.topo-options button:hover {
+  background: #eef3ff;
+}
+
+.topo-options button.actif {
+  color: #fff;
+  background: linear-gradient(135deg, #4f7dff, #2449e0);
+}
+
+.topo-options-libelle {
+  padding: 0 4px 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.topo-options-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: #e2e8f0;
+}
+
+/* Zone de travail sombre : fond de React Flow aligné sur le nôtre, traits foncés éclaircis pour rester visibles */
+.topo-zone.sombre .react-flow {
+  --xy-background-color: #0f172a;
+}
+
+.topo-zone.sombre .react-flow__edges path[stroke="#2c3e50"],
+.topo-zone.sombre .react-flow__edges path[stroke="#000000"] {
+  stroke: #cbd5e1;
+}
+
+/* Variante sombre */
+.topo-options.sombre {
+  background: rgba(15, 23, 42, 0.92);
+  border-color: #1e293b;
+}
+
+.topo-options.sombre button {
+  color: #e2e8f0;
+}
+
+.topo-options.sombre button:hover {
+  background: #1e293b;
+}
+
+.topo-options.sombre button.actif {
+  color: #fff;
+}
+
+.topo-options.sombre .topo-options-libelle {
+  color: #94a3b8;
+}
+
+.topo-options.sombre .topo-options-sep {
+  background: #334155;
+}

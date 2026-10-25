@@ -21,6 +21,13 @@ class AlerteZabbixOut(BaseModel):
     date_resolution: Optional[datetime]
     serveur_zabbix_id: Optional[int]
     serveur_zabbix_nom: Optional[str] = None
+    serveur_zabbix_ip: Optional[str] = None
+    site_nom: Optional[str] = None
+    site_ville: Optional[str] = None
+    site_pays: Optional[str] = None
+    serveur_site_nom: Optional[str] = None
+    serveur_site_ville: Optional[str] = None
+    serveur_site_pays: Optional[str] = None
 
     class Config:
         from_attributes = True

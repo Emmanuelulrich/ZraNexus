@@ -108,13 +108,21 @@ def detecter_ports_ouverts(ip: str) -> list[int]:
     return [p for p, ouvert in zip(tous_ports, resultats) if ouvert]
 
 
-def detecter_categorie(ip: str):
-    """Retourne (categorie, niveau_confiance) en analysant les ports ouverts.
+# Ports qui signalent qu'on peut configurer l'équipement : CLI (SSH/Telnet) ou interface web
+PORTS_GESTION = {22, 23, 80, 443}
+
+
+def detecter_categorie_et_manageable(ip: str):
+    """Retourne (categorie, niveau_confiance, manageable) en un seul scan de ports.
     Confiance : 1.0 si au moins 2 ports de la signature sont ouverts, 0.5 s'il n'y en a qu'un.
-    C'est une estimation : l'administrateur peut corriger le type ensuite."""
+    manageable : True si un port de gestion (22/23/80/443) est ouvert, c'est-à-dire si l'équipement
+    a un CLI ou une interface web pour être configuré. C'est une estimation : l'administrateur peut
+    corriger le type ensuite, mais "manageable" n'est pas modifiable à la main (recalculé au besoin)."""
     ports_ouverts = detecter_ports_ouverts(ip)
     if not ports_ouverts:
-        return None, 0.0
+        return None, 0.0, False
+
+    manageable = bool(set(ports_ouverts) & PORTS_GESTION)
 
     meilleure_categorie = None
     meilleur_score = 0.0
@@ -126,7 +134,13 @@ def detecter_categorie(ip: str):
                 meilleur_score = score
                 meilleure_categorie = categorie
 
-    return meilleure_categorie, round(meilleur_score, 2)
+    return meilleure_categorie, round(meilleur_score, 2), manageable
+
+
+def detecter_categorie(ip: str):
+    """Conservé pour compatibilité : comme detecter_categorie_et_manageable, sans le manageable."""
+    categorie, confiance, _ = detecter_categorie_et_manageable(ip)
+    return categorie, confiance
 
 
 def analyser_hotes(adresses: list[str]) -> dict:
@@ -136,8 +150,8 @@ def analyser_hotes(adresses: list[str]) -> dict:
 
     def analyser(ip):
         mac = recuperer_mac(ip)
-        categorie, confiance = detecter_categorie(ip)
-        return ip, (mac, categorie, confiance)
+        categorie, confiance, manageable = detecter_categorie_et_manageable(ip)
+        return ip, (mac, categorie, confiance, manageable)
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         return dict(pool.map(analyser, adresses))

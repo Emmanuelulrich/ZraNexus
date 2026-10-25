@@ -18,6 +18,7 @@ class EquipementBase(BaseModel):
     type_detecte_auto: Optional[bool] = False
     niveau_confiance_type: Optional[float] = None
     statut: Optional[StatutEquipement] = StatutEquipement.disponible
+    manageable: Optional[bool] = None
     priorite: Optional[PrioriteEquipement] = PrioriteEquipement.normale
     position_sur_plan: Optional[PositionSurPlan] = None
     portee_wifi_metres: Optional[float] = None

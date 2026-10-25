@@ -1,4 +1,6 @@
-from fastapi import FastAPI, Request
+import os
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -17,6 +19,11 @@ from app.models import position_topologie
 from app.routes import auth, users, sites, type_equipements, equipements, liaisons, permissions, alertes, serveurs_zabbix, config_notifications, topologie, journal_activite as journal_activite_routes
 from app.auth.security import SECRET_KEY, ALGORITHM
 from app.models.journal_activite import JournalActivite
+from app.config import UPLOADS_DIR, FRONTEND_DIR, PLANIFICATEUR_INTEGRE
+from app import planificateur
+
+# Seuls les appels à l'API sont journalisés (pas les fichiers de l'interface quand l'API la sert elle-même)
+PREFIXES_JOURNALISES = ("/api/", "/auth/", "/users/", "/uploads/")
 
 Base.metadata.create_all(bind=engine)
 
@@ -42,8 +49,26 @@ if engine.dialect.name == "postgresql":
     except Exception as erreur_migration:
         print(f"[migration liaisons_inter_site] ignorée : {erreur_migration}")
 
+# Mise à jour automatique de la table equipements (manageable : CLI/interface web trouvés ou non)
+if engine.dialect.name == "postgresql":
+    try:
+        with engine.begin() as connexion:
+            connexion.execute(text("ALTER TABLE equipements ADD COLUMN IF NOT EXISTS manageable BOOLEAN"))
+    except Exception as erreur_migration:
+        print(f"[migration equipements] ignorée : {erreur_migration}")
+
 app = FastAPI(title="ZraNexus API")
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+os.makedirs(UPLOADS_DIR, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
+
+if PLANIFICATEUR_INTEGRE:
+    @app.on_event("startup")
+    def demarrer_planificateur():
+        planificateur.demarrer()
+
+    @app.on_event("shutdown")
+    def arreter_planificateur():
+        planificateur.arreter()
 
 app.add_middleware(
     CORSMiddleware,
@@ -68,7 +93,7 @@ class JournalActiviteMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
 
-        if request.method == "OPTIONS":
+        if request.method == "OPTIONS" or not request.url.path.startswith(PREFIXES_JOURNALISES):
             return response
 
         try:
@@ -117,11 +142,28 @@ app.include_router(config_notifications.router)
 app.include_router(journal_activite_routes.router)
 
 
-@app.get("/")
-def read_root():
-    return {"message": "ZraNexus API en ligne"}
-
-
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+if FRONTEND_DIR:
+    # Version installée : l'API sert aussi l'interface React (remplace nginx).
+    # Fichiers du build tels quels, et index.html pour toutes les routes de l'application (/carte, /topologie…).
+    from fastapi.responses import FileResponse
+
+    INDEX_HTML = os.path.join(FRONTEND_DIR, "index.html")
+    RACINE_FRONTEND = os.path.realpath(FRONTEND_DIR)
+
+    @app.get("/{chemin:path}", include_in_schema=False)
+    def servir_interface(chemin: str):
+        if f"/{chemin}".startswith(PREFIXES_JOURNALISES):
+            raise HTTPException(status_code=404, detail="Introuvable")  # API inconnue : pas de page HTML
+        fichier = os.path.realpath(os.path.join(RACINE_FRONTEND, chemin))
+        if chemin and fichier.startswith(RACINE_FRONTEND + os.sep) and os.path.isfile(fichier):
+            return FileResponse(fichier)
+        return FileResponse(INDEX_HTML)
+else:
+    @app.get("/")
+    def read_root():
+        return {"message": "ZraNexus API en ligne"}

@@ -15,7 +15,7 @@ from app.services.reseau import (
     pinger_ip,
     recuperer_mac,
     scanner_plage,
-    detecter_categorie,
+    detecter_categorie_et_manageable,
     ping_detaille,
     analyser_hotes,
     normaliser_mac,
@@ -89,15 +89,20 @@ def create_equipement(equipement_in: EquipementCreate, db: Session = Depends(get
             if mac:
                 donnees["adresse_mac"] = mac
 
-        if est_disponible and not donnees.get("type_id"):
-            categorie, confiance = detecter_categorie(donnees["adresse_ip"])
-            donnees["niveau_confiance_type"] = confiance
-            if categorie and confiance >= SEUIL_CONFIANCE:
-                donnees["type_id"] = trouver_ou_creer_type(db, categorie)
-                donnees["type_detecte_auto"] = True
+        if est_disponible:
+            # "manageable" (CLI/interface web trouvée) est testé à chaque fois ; le type déduit des
+            # ports n'est retenu que si l'administrateur n'a pas déjà choisi un type lui-même.
+            categorie, confiance, manageable = detecter_categorie_et_manageable(donnees["adresse_ip"])
+            donnees["manageable"] = manageable
+            if not donnees.get("type_id"):
+                donnees["niveau_confiance_type"] = confiance
+                if categorie and confiance >= SEUIL_CONFIANCE:
+                    donnees["type_id"] = trouver_ou_creer_type(db, categorie)
+                    donnees["type_detecte_auto"] = True
     else:
-        # Sans adresse IP, impossible de vérifier la disponibilité
+        # Sans adresse IP, impossible de vérifier la disponibilité ou la gestion
         donnees["statut"] = StatutEquipement.indisponible
+        donnees["manageable"] = None
 
     new_equipement = Equipement(**donnees)
     db.add(new_equipement)
@@ -189,12 +194,16 @@ def update_equipement(equipement_id: int, equipement_in: EquipementUpdate, db: S
             nouveau_statut = StatutEquipement.indisponible
         equipement.statut = nouveau_statut
 
-        if nouveau_statut == StatutEquipement.disponible and not equipement.type_id:
-            categorie, confiance = detecter_categorie(donnees["adresse_ip"])
-            equipement.niveau_confiance_type = confiance
-            if categorie and confiance >= SEUIL_CONFIANCE:
-                equipement.type_id = trouver_ou_creer_type(db, categorie)
-                equipement.type_detecte_auto = True
+        if nouveau_statut == StatutEquipement.disponible:
+            categorie, confiance, manageable = detecter_categorie_et_manageable(donnees["adresse_ip"])
+            equipement.manageable = manageable
+            if not equipement.type_id:
+                equipement.niveau_confiance_type = confiance
+                if categorie and confiance >= SEUIL_CONFIANCE:
+                    equipement.type_id = trouver_ou_creer_type(db, categorie)
+                    equipement.type_detecte_auto = True
+        else:
+            equipement.manageable = None
 
     passage_indisponible = (
         nouveau_statut != ancien_statut
@@ -255,7 +264,7 @@ def scanner_equipements(scan_in: ScanRequest, db: Session = Depends(get_db), cur
     equipements_crees = []
     types_detectes = 0
     for ip in nouvelles_adresses:
-        mac, categorie, confiance = analyses.get(ip, (None, None, 0.0))
+        mac, categorie, confiance, manageable = analyses.get(ip, (None, None, 0.0, False))
         type_id = None
         type_auto = False
         if categorie and confiance >= SEUIL_CONFIANCE:
@@ -271,6 +280,7 @@ def scanner_equipements(scan_in: ScanRequest, db: Session = Depends(get_db), cur
             type_id=type_id,
             type_detecte_auto=type_auto,
             niveau_confiance_type=confiance if confiance else None,
+            manageable=manageable,
             statut=StatutEquipement.disponible,
         )
         db.add(nouvel_equipement)

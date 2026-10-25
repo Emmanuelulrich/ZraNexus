@@ -31,6 +31,10 @@ class Equipement(Base):
     type_detecte_auto = Column(Boolean, default=False)
     niveau_confiance_type = Column(Float, nullable=True)
     statut = Column(Enum(StatutEquipement), default=StatutEquipement.disponible)
+    # True : un CLI (SSH/Telnet) ou une interface web a été trouvé, l'équipement peut être configuré.
+    # False : équipement disponible mais aucun de ces accès trouvé (switch non managé, caméra sans
+    # interface, etc.). None : pas encore testé (pas d'IP, ou équipement indisponible).
+    manageable = Column(Boolean, nullable=True)
     priorite = Column(Enum(PrioriteEquipement), default=PrioriteEquipement.normale)
     position_sur_plan = Column(JSON, nullable=True)
     portee_wifi_metres = Column(Float, nullable=True)

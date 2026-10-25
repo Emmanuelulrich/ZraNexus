@@ -60,12 +60,38 @@ def recevoir_alerte_zabbix(
 def lister_alertes(db: Session = Depends(get_db), current_user=Depends(get_current_user)):
     alertes = db.query(AlerteZabbix).order_by(AlerteZabbix.date_creation.desc()).all()
 
-    serveurs = {s.id: s.nom for s in db.query(ServeurZabbix).all()}
+    serveurs = {s.id: s for s in db.query(ServeurZabbix).all()}
+    equipements = {e.id: e for e in db.query(Equipement).all()}
+    sites = {s.id: s for s in db.query(Site).all()}
 
     resultats = []
     for a in alertes:
         item = AlerteZabbixOut.model_validate(a)
-        item.serveur_zabbix_nom = serveurs.get(a.serveur_zabbix_id)
+        serveur = serveurs.get(a.serveur_zabbix_id)
+        item.serveur_zabbix_nom = serveur.nom if serveur else None
+        item.serveur_zabbix_ip = serveur.adresse_ip if serveur else None
+        if serveur:
+            site_serveur = sites.get(serveur.site_id) if serveur.site_id else None
+            if not site_serveur and serveur.equipement_id:
+                eq_serveur = equipements.get(serveur.equipement_id)
+                site_serveur = sites.get(eq_serveur.site_id) if eq_serveur else None
+            if site_serveur:
+                item.serveur_site_nom = site_serveur.nom
+                item.serveur_site_ville = site_serveur.ville
+                item.serveur_site_pays = site_serveur.pays
+
+        site = None
+        if a.site_id:
+            site = sites.get(a.site_id)
+        elif a.equipement_id:
+            eq = equipements.get(a.equipement_id)
+            if eq:
+                site = sites.get(eq.site_id)
+        if site:
+            item.site_nom = site.nom
+            item.site_ville = site.ville
+            item.site_pays = site.pays
+
         resultats.append(item)
 
     return resultats
