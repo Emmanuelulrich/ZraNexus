@@ -606,3 +606,33 @@
     margin-right: 10px;
   }
 }
+
+/* Création d'un site : curseur de visée et marqueur du point choisi */
+.wm.creation .leaflet-container,
+.wm.creation .leaflet-interactive {
+  cursor: crosshair;
+}
+
+.wm-nouveau-site {
+  width: 26px;
+  height: 26px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: linear-gradient(135deg, #34d399, #16a34a);
+  border: 3px solid #fff;
+  box-shadow: 0 6px 14px -4px rgba(22, 163, 74, 0.7);
+}
+
+.wm-lateral .fs {
+  overflow-y: auto;
+  margin-right: -6px;
+  padding-right: 6px;
+}
+
+/* Pendant la création, pastilles, étiquettes et liaisons laissent passer le clic jusqu'à la carte :
+   on peut placer un site dans un pays qui en a déjà, exactement là où l'on clique */
+.wm.creation .wm-marqueur-conteneur,
+.wm.creation .leaflet-tooltip,
+.wm.creation .leaflet-overlay-pane path {
+  pointer-events: none !important;
+}

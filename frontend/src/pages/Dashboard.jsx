@@ -1,5 +1,4 @@
 ﻿import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import api from "../services/api";
 import { Icone } from "../components/Icones";
 import "./dashboard.css";
@@ -48,14 +47,12 @@ function Dashboard() {
           icone="localisation"
           iconeTitre="immeuble"
           titre="Sites par ville"
-          lien="/carte"
           lignes={statsSites?.map((s) => ({ libelle: `${s.pays} / ${s.ville}`, valeur: s.total }))}
         />
         <CarteStat
           theme="rouge"
           icone="topologie"
           titre="Équipements par statut"
-          lien="/topologie"
           lignes={statsEquipements?.par_statut.map((s) => ({
             libelle: s.statut.charAt(0).toUpperCase() + s.statut.slice(1),
             valeur: s.total,
@@ -66,14 +63,12 @@ function Dashboard() {
           theme="violet"
           icone="grille"
           titre="Équipements par type"
-          lien="/types-equipements"
           lignes={statsEquipements?.par_type.map((t) => ({ libelle: t.type, valeur: t.total }))}
         />
         <CarteStat
           theme="vert"
           icone="immeuble"
           titre="Équipements par site"
-          lien="/plan-site"
           lignes={statsEquipements?.par_site.map((s) => ({ libelle: s.site, valeur: s.total }))}
         />
       </div>
@@ -81,10 +76,11 @@ function Dashboard() {
   );
 }
 
-function CarteStat({ theme, icone, iconeTitre, titre, lien, lignes }) {
+// Carte de synthèse en lecture seule : le Dashboard sert à observer, la navigation passe par le menu
+function CarteStat({ theme, icone, iconeTitre, titre, lignes }) {
   return (
     <section className={`db-carte db-${theme}`}>
-      <Link to={lien} className="db-carte-entete">
+      <div className="db-carte-entete">
         <span className="db-carte-pastille">
           <Icone nom={icone} taille={24} />
         </span>
@@ -92,8 +88,7 @@ function CarteStat({ theme, icone, iconeTitre, titre, lien, lignes }) {
           {iconeTitre && <Icone nom={iconeTitre} taille={22} />}
           {titre}
         </h2>
-        <Icone nom="chevronDroite" taille={20} className="db-carte-chevron" />
-      </Link>
+      </div>
 
       {!lignes ? (
         <p className="db-vide">Chargement…</p>

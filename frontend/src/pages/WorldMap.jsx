@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MapContainer, TileLayer, LayerGroup, LayersControl, ZoomControl, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, LayerGroup, LayersControl, ZoomControl, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import api from "../services/api";
 import { Icone } from "../components/Icones";
+import FormulaireSite from "../components/FormulaireSite";
+import NiveauxZoom from "../components/NiveauxZoom";
 import { clePays, memePays } from "../utils/pays";
 import { libelleProbleme, trierProblemesEnTete } from "../utils/alertes";
 import "./worldmap.css";
 
 // Fonds de carte Esri (utilisables sans clé d'API)
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
+const ATTRIBUTION_OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const ATTRIBUTION_ESRI = "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors";
 
 const COULEUR_LIAISON = { filaire: "#334155", sans_fil: "#0ea5e9", inconnu: "#94a3b8" };
@@ -74,6 +77,36 @@ function CadrageFiltres({ points, cle }) {
   return null;
 }
 
+// Pendant la création d'un site, un clic sur la carte choisit son emplacement.
+// Vu de loin, un pays fait quelques pixels : on zoome sur le point pour que le clic suivant soit précis.
+const ZOOM_PLACEMENT = 12;
+function ClicCarte({ actif, onClic }) {
+  const map = useMapEvents({
+    click(e) {
+      if (!actif) return;
+      onClic({ lat: e.latlng.lat, lng: e.latlng.lng });
+      if (map.getZoom() < ZOOM_PLACEMENT - 2) map.flyTo(e.latlng, ZOOM_PLACEMENT, { duration: 0.9 });
+    },
+  });
+  return null;
+}
+
+// Zoome sur un point (site qui vient d'être créé)
+function VolVers({ cible }) {
+  const map = useMap();
+  useEffect(() => {
+    if (cible) map.flyTo([cible.lat, cible.lng], 8, { duration: 1 });
+  }, [map, cible]);
+  return null;
+}
+
+const ICONE_NOUVEAU_SITE = L.divIcon({
+  className: "wm-marqueur-conteneur",
+  html: '<div class="wm-nouveau-site"></div>',
+  iconSize: [26, 26],
+  iconAnchor: [13, 26],
+});
+
 export default function WorldMap() {
   const navigate = useNavigate();
   const [pays, setPays] = useState([]);
@@ -89,6 +122,12 @@ export default function WorldMap() {
   const [listeComplete, setListeComplete] = useState(false); // liste de tous les sites, tous pays confondus
   const [paysSansCoord, setPaysSansCoord] = useState([]);
   const [liaisonOuverte, setLiaisonOuverte] = useState(null); // {pays_a, pays_b, liaisons:[…]}
+  const [creationSite, setCreationSite] = useState(false);
+  const [positionNouveauSite, setPositionNouveauSite] = useState(null);
+  const [cibleVol, setCibleVol] = useState(null);
+  const [messageFiche, setMessageFiche] = useState("");
+  const [carte, setCarte] = useState(null); // instance Leaflet, pour la barre de niveaux de zoom
+  const [rechargement, setRechargement] = useState(0); // incrémenté pour recharger les données (après une création)
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -113,7 +152,7 @@ export default function WorldMap() {
     charger();
     const minuteur = setInterval(charger, 30000); // les alertes arrivent en continu
     return () => clearInterval(minuteur);
-  }, []);
+  }, [rechargement]);
 
   // Sites correspondant aux filtres (lieu + statut)
   const sitesFiltres = useMemo(() => {
@@ -177,7 +216,42 @@ export default function WorldMap() {
     return trierProblemesEnTete(sitesFiltres.filter((s) => memePays(s.pays, paysOuvert)), etat);
   }, [paysOuvert, sitesFiltres, etat]);
 
+  // Fiche d'intervention (PDF) d'un site : adresse, repère, lien et QR code d'itinéraire, carte, état
+  // jsPDF et qrcode ne sont chargés qu'au premier usage (ils alourdiraient sinon toute l'application)
+  const ficheIntervention = () => import("../utils/ficheIntervention");
+  const telechargerFiche = async (site) => {
+    setMessageFiche("Préparation de la fiche d'intervention…");
+    try {
+      const { genererFicheIntervention } = await ficheIntervention();
+      const { carteIncluse } = await genererFicheIntervention(site);
+      setMessageFiche(carteIncluse ? "Fiche d'intervention téléchargée ✔" : "Fiche téléchargée ✔ (sans carte : fond de carte inaccessible)");
+    } catch {
+      setMessageFiche("La fiche n'a pas pu être générée. Réessaie dans un instant.");
+    }
+    setTimeout(() => setMessageFiche(""), 3500);
+  };
+
+  const ouvrirCreationSite = () => {
+    setPaysOuvert(null);
+    setLiaisonOuverte(null);
+    setPositionNouveauSite(null);
+    setCreationSite(true);
+  };
+
+  const fermerCreationSite = () => {
+    setCreationSite(false);
+    setPositionNouveauSite(null);
+  };
+
+  const siteCree = (site) => {
+    fermerCreationSite();
+    setRechargement((n) => n + 1);
+    if (site.latitude != null && site.longitude != null) setCibleVol({ lat: site.latitude, lng: site.longitude });
+    setPaysOuvert(site.pays);
+  };
+
   const ouvrirPays = (nom) => {
+    if (creationSite) return; // pendant la création, un clic sur la carte place le site
     setLiaisonOuverte(null);
     setPaysOuvert(nom);
   };
@@ -194,10 +268,12 @@ export default function WorldMap() {
   };
 
   return (
-    <div className={`wm${paysOuvert || liaisonOuverte ? " panneau-ouvert" : ""}`}>
+    <div className={`wm${paysOuvert || liaisonOuverte || creationSite ? " panneau-ouvert" : ""}${creationSite ? " creation" : ""}`}>
       <MapContainer
+        ref={setCarte}
         center={[8, 12]}
         zoom={3}
+        maxZoom={19}
         minZoom={2}
         worldCopyJump
         zoomControl={false}
@@ -206,8 +282,10 @@ export default function WorldMap() {
         <LayersControl position="bottomright">
           <LayersControl.BaseLayer checked name="Plan">
             <LayerGroup>
-              <TileLayer attribution={ATTRIBUTION_ESRI} url={`${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`} maxNativeZoom={16} maxZoom={19} />
-              <TileLayer url={`${ESRI}/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`} maxNativeZoom={16} maxZoom={19} />
+              {/* Vue d'ensemble épurée ; à partir de l'échelle d'une ville, plan OpenStreetMap détaillé (écoles, commerces, stations…) */}
+              <TileLayer attribution={ATTRIBUTION_ESRI} url={`${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`} maxZoom={12} />
+              <TileLayer url={`${ESRI}/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`} maxZoom={12} />
+              <TileLayer attribution={ATTRIBUTION_OSM} url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" minZoom={13} maxZoom={19} />
             </LayerGroup>
           </LayersControl.BaseLayer>
           <LayersControl.BaseLayer name="Détaillé">
@@ -231,6 +309,9 @@ export default function WorldMap() {
 
         <CadrageInitial points={positions} />
         <CadrageFiltres points={positions} cle={`${filtreLieu.trim()}|${filtreStatut}`} />
+        <ClicCarte actif={creationSite} onClic={setPositionNouveauSite} />
+        <VolVers cible={cibleVol} />
+        {creationSite && positionNouveauSite && <Marker position={[positionNouveauSite.lat, positionNouveauSite.lng]} icon={ICONE_NOUVEAU_SITE} />}
 
         {arcs.map((a) => (
           <Polyline
@@ -268,6 +349,8 @@ export default function WorldMap() {
         ))}
       </MapContainer>
 
+      <NiveauxZoom carte={carte} className="nz-haut-centre" />
+
       {/* Filtres et compteurs */}
       <div className="wm-panneau wm-filtres">
         <div className="wm-panneau-titre">
@@ -279,6 +362,9 @@ export default function WorldMap() {
             <p>Vue mondiale des sites</p>
           </div>
         </div>
+        <button className="wm-bouton principal" onClick={creationSite ? fermerCreationSite : ouvrirCreationSite}>
+          <Icone nom={creationSite ? "fermer" : "localisation"} taille={17} /> {creationSite ? "Annuler la création" : "Nouveau site"}
+        </button>
         <div className="wm-champ">
           <Icone nom="recherche" taille={16} />
           <input placeholder="Pays, ville, quartier, repère…" value={filtreLieu} onChange={(e) => setFiltreLieu(e.target.value)} />
@@ -332,13 +418,16 @@ export default function WorldMap() {
                       {s.nom}
                     </button>
                     {e.en_alerte && <span className="wm-site-badge">{libelleProbleme(e)}</span>}
-                    <div className="wm-site-lieu">{[s.pays, s.ville, s.quartier].filter(Boolean).join(" · ")}</div>
+                    <div className="wm-site-lieu">{[s.pays, s.ville, s.quartier, s.rue].filter(Boolean).join(" · ")}</div>
                     <div className="wm-site-actions">
                       <button className="wm-bouton petit" onClick={() => navigate(`/topologie?site=${s.id}`)}>
                         <Icone nom="topologie" taille={14} /> Topologie
                       </button>
                       <button className="wm-bouton petit secondaire" onClick={() => navigate(`/carte/${encodeURIComponent(s.pays)}?site=${s.id}`)}>
                         <Icone nom="localisation" taille={14} /> Position
+                      </button>
+                      <button className="wm-bouton petit secondaire" onClick={() => telechargerFiche(s)} title="Fiche d'intervention (PDF)">
+                        <Icone nom="journal" taille={14} /> Fiche
                       </button>
                     </div>
                   </div>
@@ -357,6 +446,13 @@ export default function WorldMap() {
         <div><span className="wm-legende-trait pointille" style={{ color: COULEUR_LIAISON.sans_fil }} /> Sans fil</div>
         <div><span className="wm-legende-trait points" style={{ color: COULEUR_LIAISON.inconnu }} /> Type inconnu</div>
       </div>
+
+      {/* Création d'un site : le point est choisi en cliquant sur la carte */}
+      {creationSite && (
+        <aside className="wm-panneau wm-lateral">
+          <FormulaireSite position={positionNouveauSite} onCree={siteCree} onAnnuler={fermerCreationSite} />
+        </aside>
+      )}
 
       {/* Liste des sites du pays cliqué */}
       {paysOuvert && (
@@ -383,7 +479,7 @@ export default function WorldMap() {
                     {e.en_alerte && <span className="wm-site-badge">{libelleProbleme(e)}</span>}
                   </div>
                   <div className="wm-site-lieu">
-                    {[s.ville, s.quartier].filter(Boolean).join(" · ")}
+                    {[s.ville, s.quartier, s.rue].filter(Boolean).join(" · ")}
                     {s.repere ? ` (près de : ${s.repere})` : ""}
                   </div>
                   <div className="wm-site-actions">
@@ -392,6 +488,9 @@ export default function WorldMap() {
                     </button>
                     <button className="wm-bouton petit secondaire" onClick={() => navigate(`/carte/${encodeURIComponent(s.pays)}?site=${s.id}`)}>
                       <Icone nom="localisation" taille={15} /> Position
+                    </button>
+                    <button className="wm-bouton petit secondaire" onClick={() => telechargerFiche(s)} title="Fiche d'intervention (PDF)">
+                      <Icone nom="journal" taille={14} /> Fiche
                     </button>
                   </div>
                 </div>
@@ -445,6 +544,7 @@ export default function WorldMap() {
         </div>
       )}
 
+      {messageFiche && <div className="wm-panneau wm-etat">{messageFiche}</div>}
       {chargement && <div className="wm-panneau wm-etat">Chargement de la carte…</div>}
       {erreur && <div className="wm-panneau wm-etat erreur">{erreur}</div>}
     </div>

@@ -7,6 +7,7 @@ class SiteCreate(BaseModel):
     pays: str
     ville: str
     quartier: Optional[str] = None
+    rue: Optional[str] = None
     repere: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
@@ -18,6 +19,7 @@ class SiteUpdate(BaseModel):
     pays: Optional[str] = None
     ville: Optional[str] = None
     quartier: Optional[str] = None
+    rue: Optional[str] = None
     repere: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
@@ -30,6 +32,7 @@ class SiteOut(BaseModel):
     pays: str
     ville: str
     quartier: Optional[str] = None
+    rue: Optional[str] = None
     repere: Optional[str] = None
     plan_origine: Optional[str] = None
     plan_modelise: Optional[str] = None

@@ -80,6 +80,10 @@ def create_site(site_in: SiteCreate, db: Session = Depends(get_db), current_user
     db.add(new_site)
     db.commit()
     db.refresh(new_site)
+    if current_user.role != "admin":
+        # un délégué ne voit que ses sites : celui qu'il crée lui est attribué, sinon il disparaîtrait aussitôt
+        db.add(Permission(utilisateur_id=current_user.id, site_id=new_site.id))
+        db.commit()
     return new_site
 
 

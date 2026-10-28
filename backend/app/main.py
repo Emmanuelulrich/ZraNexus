@@ -1,6 +1,6 @@
 import os
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -56,6 +56,14 @@ if engine.dialect.name == "postgresql":
             connexion.execute(text("ALTER TABLE equipements ADD COLUMN IF NOT EXISTS manageable BOOLEAN"))
     except Exception as erreur_migration:
         print(f"[migration equipements] ignorée : {erreur_migration}")
+
+# Mise à jour automatique de la table sites (rue du site, facultative)
+if engine.dialect.name == "postgresql":
+    try:
+        with engine.begin() as connexion:
+            connexion.execute(text("ALTER TABLE sites ADD COLUMN IF NOT EXISTS rue VARCHAR(150)"))
+    except Exception as erreur_migration:
+        print(f"[migration sites] ignorée : {erreur_migration}")
 
 app = FastAPI(title="ZraNexus API")
 os.makedirs(UPLOADS_DIR, exist_ok=True)
@@ -149,20 +157,25 @@ def health_check():
 
 if FRONTEND_DIR:
     # Version installée : l'API sert aussi l'interface React (remplace nginx).
-    # Fichiers du build tels quels, et index.html pour toutes les routes de l'application (/carte, /topologie…).
+    # L'interface est servie quand AUCUNE route ne correspond (gestionnaire d'erreur 404), et non par une route
+    # « attrape-tout » : une telle route interceptait /api/sites (sans « / » final) avant la redirection
+    # automatique de FastAPI vers /api/sites/, d'où « Impossible de charger les données » sur la carte d'un pays.
+    from fastapi.exception_handlers import http_exception_handler
     from fastapi.responses import FileResponse
+    from starlette.exceptions import HTTPException as StarletteHTTPException
 
     INDEX_HTML = os.path.join(FRONTEND_DIR, "index.html")
     RACINE_FRONTEND = os.path.realpath(FRONTEND_DIR)
 
-    @app.get("/{chemin:path}", include_in_schema=False)
-    def servir_interface(chemin: str):
-        if f"/{chemin}".startswith(PREFIXES_JOURNALISES):
-            raise HTTPException(status_code=404, detail="Introuvable")  # API inconnue : pas de page HTML
-        fichier = os.path.realpath(os.path.join(RACINE_FRONTEND, chemin))
-        if chemin and fichier.startswith(RACINE_FRONTEND + os.sep) and os.path.isfile(fichier):
+    @app.exception_handler(StarletteHTTPException)
+    async def servir_interface(request: Request, exc: StarletteHTTPException):
+        chemin = request.url.path
+        if exc.status_code != 404 or request.method not in ("GET", "HEAD") or chemin.startswith(PREFIXES_JOURNALISES):
+            return await http_exception_handler(request, exc)  # erreurs d'API : réponse JSON habituelle
+        fichier = os.path.realpath(os.path.join(RACINE_FRONTEND, chemin.lstrip("/")))
+        if fichier.startswith(RACINE_FRONTEND + os.sep) and os.path.isfile(fichier):
             return FileResponse(fichier)
-        return FileResponse(INDEX_HTML)
+        return FileResponse(INDEX_HTML)  # routes de l'application (/carte, /topologie…)
 else:
     @app.get("/")
     def read_root():

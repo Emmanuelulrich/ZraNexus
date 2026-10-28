@@ -4,18 +4,27 @@ import L from "leaflet";
 import api from "../services/api";
 import html2canvas from "html2canvas";
 import LegendeLiaisons from "../components/LegendeLiaisons";
+import NiveauxZoom from "../components/NiveauxZoom";
+import { NIVEAUX_ZOOM } from "../utils/niveauxZoom";
+import { Icone } from "../components/Icones";
+import "./networkmap.css";
+
+// Fiches et bulles : la carte se décale pour qu'elles ne s'ouvrent jamais sous la barre d'outils (à gauche) ni la recherche (en haut)
+L.Popup.prototype.options.autoPanPaddingTopLeft = L.point(80, 70);
 import TraitLiaisonCarte from "../components/TraitLiaisonCarte";
 import { TYPES_LIAISON, libelleLiaison, categorieLiaison, LIBELLE_CATEGORIE } from "../utils/liaisonTypes";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { memePays } from "../utils/pays";
-import { descriptionServeur } from "../utils/alertes";
+import { analyserCoordonnees, geocoderAdresse, geocoderInverse } from "../utils/geocodage";
+import FormulaireSite from "../components/FormulaireSite";
+import { descriptionServeur, libelleProbleme, trierProblemesEnTete } from "../utils/alertes";
 const SEUIL_ZOOM_EQUIPEMENT = 15;
 const API_URL = import.meta.env.VITE_API_URL || ""; // vide = même origine (nginx relaie /uploads)
 
 function SelecteurPosition({ onSelect }) {
   useMapEvents({
-    click() {
-      onSelect();
+    click(e) {
+      onSelect(e.latlng);
     },
   });
   return null;
@@ -426,41 +435,6 @@ function calculerPositionsEquipements(sites, equipements) {
   return positions;
 }
 
-async function geocoderAdresse(quartier, ville, pays) {
-  const requete = [quartier, ville, pays].filter(Boolean).join(", ");
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(requete)}`;
-  const res = await fetch(url);
-  const data = await res.json();
-  if (!data || data.length === 0) {
-    throw new Error("Adresse introuvable");
-  }
-  return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-}
-
-// Lit « 4.0511, 9.7679 » (virgule, point-virgule ou espace) ; renvoie null si ce n'est pas des coordonnées valides
-function analyserCoordonnees(texte) {
-  const m = (texte || "").trim().match(/^(-?\d{1,3}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)$/);
-  if (!m) return null;
-  const lat = parseFloat(m[1].replace(",", "."));
-  const lng = parseFloat(m[2].replace(",", "."));
-  if (Number.isNaN(lat) || Number.isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-  return { lat, lng };
-}
-
-// Coordonnées -> pays / ville / quartier (Nominatim, OpenStreetMap)
-async function geocoderInverse(lat, lng) {
-  const url = `https://nominatim.openstreetmap.org/reverse?format=json&zoom=16&addressdetails=1&accept-language=fr&lat=${lat}&lon=${lng}`;
-  const res = await fetch(url);
-  const data = await res.json();
-  if (!data || data.error || !data.address) throw new Error("Lieu introuvable");
-  const a = data.address;
-  const pays = a.country || "";
-  const ville = a.city || a.town || a.village || a.municipality || a.county || a.state || "";
-  const quartier = a.suburb || a.neighbourhood || a.quarter || a.city_district || "";
-  if (!pays) throw new Error("Pays introuvable");
-  return { pays, ville: ville || pays, quartier };
-}
-
 function NetworkMap() {
   const navigate = useNavigate();
   const { pays: paysUrl } = useParams(); // présent quand on arrive depuis le globe (/carte/:pays)
@@ -477,7 +451,8 @@ function NetworkMap() {
   const [zoomActuel, setZoomActuel] = useState(12);
 
   const [afficherFormulaireSite, setAfficherFormulaireSite] = useState(false);
-  const [formSite, setFormSite] = useState({ nom: "", pays: "", ville: "", quartier: "", repere: "" });
+  const [positionNouveauSite, setPositionNouveauSite] = useState(null); // point cliqué pendant la création d'un site
+  const [pointPropose, setPointPropose] = useState(null); // clic sur la carte : bulle « Créer un site ici »
 
   const [afficherFormulaireEquipement, setAfficherFormulaireEquipement] = useState(false);
   const [siteSelectionne, setSiteSelectionne] = useState(null);
@@ -495,7 +470,7 @@ function NetworkMap() {
 
   const [afficherModifSite, setAfficherModifSite] = useState(false);
   const [siteEnModification, setSiteEnModification] = useState(null);
-  const [formModifSite, setFormModifSite] = useState({ nom: "", pays: "", ville: "", quartier: "", repere: "" });
+  const [formModifSite, setFormModifSite] = useState({ nom: "", pays: "", ville: "", quartier: "", rue: "", repere: "" });
 
   const [afficherModifEquipement, setAfficherModifEquipement] = useState(false);
   const [equipementEnModification, setEquipementEnModification] = useState(null);
@@ -509,8 +484,6 @@ const [filtreStatut, setFiltreStatut] = useState("");
 const [filtreManageable, setFiltreManageable] = useState("");
 const [filtreStatutSite, setFiltreStatutSite] = useState(""); // "" | probleme | relies | isoles
 const [filtreVille, setFiltreVille] = useState("");
-const [modeSiteGps, setModeSiteGps] = useState(false);
-const [coordSite, setCoordSite] = useState("");
 const [etatSites, setEtatSites] = useState({});
   const [resultatPing, setResultatPing] = useState({});
 const [pingEnCours, setPingEnCours] = useState(null);
@@ -539,6 +512,7 @@ const [scanEnCours, setScanEnCours] = useState(false);
    const [messageRecherche, setMessageRecherche] = useState("");
    const [lieuRecherche, setLieuRecherche] = useState(null);
    const [cibleVue, setCibleVue] = useState(null);
+  const [carte, setCarte] = useState(null); // instance Leaflet, pour la barre de niveaux de zoom
    const [messageCopie, setMessageCopie] = useState("");
    const [lieuxChargement, setLieuxChargement] = useState(false);
    const [hauteurCarte, setHauteurCarte] = useState(null);
@@ -731,6 +705,22 @@ const [scanEnCours, setScanEnCours] = useState(false);
   const alertesActives = alertes.filter((a) => !a.resolue);
 
   const alertesDuSite = (siteId) => alertesActives.filter((a) => a.site_id === siteId);
+
+  // Fiche d'intervention (PDF) d'un site
+  // jsPDF et qrcode ne sont chargés qu'au premier usage (ils alourdiraient sinon toute l'application)
+  const ficheIntervention = () => import("../utils/ficheIntervention");
+  const telechargerFiche = async (site) => {
+    setMessageCopie("Préparation de la fiche d'intervention…");
+    try {
+      const { genererFicheIntervention } = await ficheIntervention();
+      const { carteIncluse } = await genererFicheIntervention(site);
+      setMessageCopie(carteIncluse ? "Fiche d'intervention téléchargée ✔" : "Fiche téléchargée ✔ (sans carte : fond de carte inaccessible)");
+    } catch {
+      setMessageCopie("La fiche n'a pas pu être générée. Réessaie dans un instant.");
+    }
+    setTimeout(() => setMessageCopie(""), 3500);
+  };
+
   const alertesDeLEquipement = (equipementId) => alertesActives.filter((a) => a.equipement_id === equipementId);
 
   const positionsEquipements = calculerPositionsEquipements(sites, equipements);
@@ -781,38 +771,27 @@ const lancerPing = async (equipement) => {
     }
   };
 
-  const handleMapClick = () => {
+  // Clic sur la carte : déplace le point si le formulaire est ouvert, sinon propose de créer un site à cet endroit
+  const handleMapClick = (latlng) => {
+    const point = { lat: latlng.lat, lng: latlng.lng };
+    if (afficherFormulaireSite) setPositionNouveauSite(point);
+    else setPointPropose(point);
+  };
+
+  const creerSiteIci = () => {
+    setPositionNouveauSite(pointPropose);
+    setPointPropose(null);
     setAfficherFormulaireSite(true);
   };
 
-  const handleChangeSite = (e) => {
-    setFormSite({ ...formSite, [e.target.name]: e.target.value });
+  const ouvrirCreationSite = () => {
+    setPositionNouveauSite(null);
+    setAfficherFormulaireSite(true);
   };
 
-  const handleSubmitSite = async (e) => {
-    e.preventDefault();
-    try {
-      let corps;
-      if (modeSiteGps) {
-        const coord = analyserCoordonnees(coordSite);
-        if (!coord) {
-          setErreur("Coordonnées invalides — format attendu : latitude, longitude (ex. 4.0511, 9.7679).");
-          return;
-        }
-        const lieu = await geocoderInverse(coord.lat, coord.lng);
-        corps = { nom: formSite.nom, repere: formSite.repere, ...lieu, latitude: coord.lat, longitude: coord.lng };
-      } else {
-        const position = await geocoderAdresse(formSite.quartier, formSite.ville, formSite.pays);
-        corps = { ...formSite, latitude: position.lat, longitude: position.lng };
-      }
-      await api.post("/api/sites", corps, { headers });
-      setAfficherFormulaireSite(false);
-      setFormSite({ nom: "", pays: "", ville: "", quartier: "", repere: "" });
-      setCoordSite("");
-      chargerDonnees();
-    } catch (err) {
-      setErreur(modeSiteGps ? "Lieu introuvable pour ces coordonnées (ou service de géocodage inaccessible)." : "Adresse introuvable — vérifie le quartier/ville/pays saisis.");
-    }
+  const fermerCreationSite = () => {
+    setAfficherFormulaireSite(false);
+    setPositionNouveauSite(null);
   };
 
   const ouvrirFormulaireEquipement = (site) => {
@@ -881,7 +860,7 @@ const lancerPing = async (equipement) => {
 
   const ouvrirModifSite = (site) => {
     setSiteEnModification(site);
-    setFormModifSite({ nom: site.nom, pays: site.pays, ville: site.ville, quartier: site.quartier || "", repere: site.repere || "" });
+    setFormModifSite({ nom: site.nom, pays: site.pays, ville: site.ville, quartier: site.quartier || "", rue: site.rue || "", repere: site.repere || "" });
     setAfficherModifSite(true);
   };
 
@@ -892,7 +871,9 @@ const lancerPing = async (equipement) => {
   const handleSubmitModifSite = async (e) => {
     e.preventDefault();
     try {
-      const position = await geocoderAdresse(formModifSite.quartier, formModifSite.ville, formModifSite.pays);
+      const { quartier, ville, pays, rue } = formModifSite;
+      // rue inconnue d'OpenStreetMap : on retombe sur la position du quartier
+      const position = await geocoderAdresse(quartier, ville, pays, rue).catch(() => (rue ? geocoderAdresse(quartier, ville, pays) : Promise.reject()));
       await api.put(
         `/api/sites/${siteEnModification.id}`,
         { ...formModifSite, latitude: position.lat, longitude: position.lng },
@@ -1040,35 +1021,47 @@ const handleSubmitScan = async (e) => {
   filter: contrast(1.1) saturate(1.2) brightness(1.02);
 }
       `}</style>
-      {/* Barre d'outils : boutons empilés pour qu'ils ne se chevauchent jamais */}
-      <div style={barreOutilsStyle}>
+      {/* Barre d'outils : colonne d'icônes compacte (nom au survol) pour laisser la carte visible */}
+      <nav className="nm-outils" aria-label="Outils de la carte">
         {paysUrl && (
-          <button onClick={() => navigate("/carte")} style={boutonOutil("#1e293b")}>
-            🌐 Carte du monde — {paysUrl}
+          <button className="nm-outil" data-libelle="Retour à la carte du monde" aria-label="Retour à la carte du monde" onClick={() => navigate("/carte")}>
+            <Icone nom="monde" taille={20} />
           </button>
         )}
-        <button onClick={() => navigate("/topologie?general=1")} style={boutonOutil("#334155")}>
-          🗺️ Topologie générale
+        <button className="nm-outil" data-libelle="Topologie générale" aria-label="Topologie générale" onClick={() => navigate("/topologie?general=1")}>
+          <Icone nom="topologie" taille={20} />
         </button>
-        <button onClick={() => setAfficherFormulaireLiaison(true)} style={boutonOutil("#2449e0")}>
-          🔗 Nouvelle liaison
+        <span className="nm-outils-sep" />
+        <button
+          className={`nm-outil vert${afficherFormulaireSite ? " actif" : ""}`}
+          data-libelle={afficherFormulaireSite ? "Annuler le nouveau site" : "Nouveau site"}
+          aria-label={afficherFormulaireSite ? "Annuler le nouveau site" : "Nouveau site"}
+          onClick={afficherFormulaireSite ? fermerCreationSite : ouvrirCreationSite}
+        >
+          <Icone nom={afficherFormulaireSite ? "fermer" : "ajoutLieu"} taille={20} />
         </button>
-        <button onClick={() => setAfficherFormulaireScan(true)} style={boutonOutil("#16a085")}>
-          📡 Scanner une plage IP
+        <button className={`nm-outil${afficherFormulaireLiaison ? " actif" : ""}`} data-libelle="Nouvelle liaison" aria-label="Nouvelle liaison" onClick={() => setAfficherFormulaireLiaison(true)}>
+          <Icone nom="lien" taille={20} />
         </button>
-        <button onClick={() => setAfficherFiltres(true)} style={boutonOutil("#8e44ad")}>
-          🔍 Filtres
+        <button className={`nm-outil${afficherFormulaireScan ? " actif" : ""}`} data-libelle="Scanner une plage IP" aria-label="Scanner une plage IP" onClick={() => setAfficherFormulaireScan(true)}>
+          <Icone nom="radar" taille={20} />
         </button>
-        <button onClick={exporterCartePNG} style={boutonOutil("#2980b9")}>
-          📷 Exporter en PNG
+        <button className={`nm-outil${afficherFiltres ? " actif" : ""}`} data-libelle="Filtres" aria-label="Filtres" onClick={() => setAfficherFiltres(true)}>
+          <Icone nom="filtre" taille={20} />
         </button>
-        <button onClick={basculerPleinEcran} style={boutonOutil("#34495e")}>
-          {pleinEcran ? "🡼 Quitter le plein écran" : "⛶ Plein écran"}
+        <span className="nm-outils-sep" />
+        <button className="nm-outil" data-libelle="Capture de la carte (PNG)" aria-label="Capture de la carte (PNG)" onClick={exporterCartePNG}>
+          <Icone nom="image" taille={20} />
         </button>
-        <button onClick={() => navigate("/topologie")} style={boutonOutil("#8e44ad")}>
-          🕸️ Topologie
+        <button
+          className={`nm-outil${pleinEcran ? " actif" : ""}`}
+          data-libelle={pleinEcran ? "Quitter le plein écran" : "Plein écran"}
+          aria-label={pleinEcran ? "Quitter le plein écran" : "Plein écran"}
+          onClick={basculerPleinEcran}
+        >
+          <Icone nom={pleinEcran ? "reduire" : "agrandir"} taille={20} />
         </button>
-      </div>
+      </nav>
 
       {erreur && (
         <p
@@ -1133,28 +1126,67 @@ const handleSubmitScan = async (e) => {
         </div>
       )}
       {afficherFiltres && (
-  <div style={panneauStyle}>
-    <h3>Filtres</h3>
-    <strong style={{ fontSize: "12px" }}>Sites</strong>
-    <select value={filtreVille} onChange={(e) => setFiltreVille(e.target.value)} style={inputStyle}>
-      <option value="">-- Toutes les villes --</option>
-      {villesDisponibles.map((v) => (
-        <option key={v} value={v}>{v}</option>
-      ))}
-    </select>
-    <select value={filtreStatutSite} onChange={(e) => setFiltreStatutSite(e.target.value)} style={inputStyle}>
-      <option value="">-- Tous les sites --</option>
-      <option value="probleme">Sites à problème</option>
-      <option value="relies">Sites reliés entre eux</option>
-      <option value="isoles">Sites non connectés</option>
-    </select>
-    <p style={{ fontSize: "11px", color: "#666", margin: "0 0 8px" }}>{sitesAffiches.length} site(s) affiché(s) sur {sites.length}</p>
-    <button onClick={() => { setFiltreVille(""); setFiltreStatutSite(""); }} style={boutonStyle}>
-      Réinitialiser
-    </button>
-    <button onClick={() => setAfficherFiltres(false)} style={boutonStyle}>Fermer</button>
-  </div>
-)}
+        <div style={{ ...panneauStyle, width: 340, maxHeight: "calc(100% - 40px)", display: "flex", flexDirection: "column", padding: 18 }} className="nm-filtres">
+          <div className="nm-filtres-entete">
+            <h3>Filtres</h3>
+            <button className="nm-fermer" onClick={() => setAfficherFiltres(false)} title="Fermer">
+              <Icone nom="fermer" taille={18} />
+            </button>
+          </div>
+          <select value={filtreVille} onChange={(e) => setFiltreVille(e.target.value)}>
+            <option value="">Toutes les villes</option>
+            {villesDisponibles.map((v) => (
+              <option key={v} value={v}>{v}</option>
+            ))}
+          </select>
+          <select value={filtreStatutSite} onChange={(e) => setFiltreStatutSite(e.target.value)}>
+            <option value="">Tous les sites</option>
+            <option value="probleme">Sites à problème</option>
+            <option value="relies">Sites reliés entre eux</option>
+            <option value="isoles">Sites non connectés</option>
+          </select>
+          <div className="nm-filtres-titre">
+            <span>{sitesAffiches.length} site(s) sur {sites.length}</span>
+            {(filtreVille || filtreStatutSite) && (
+              <button onClick={() => { setFiltreVille(""); setFiltreStatutSite(""); }}>Réinitialiser</button>
+            )}
+          </div>
+
+          {/* Sites retenus : à problème en rouge et en tête ; Position zoome sur le site et ouvre sa fiche */}
+          <div className="nm-liste-sites">
+            {sitesAffiches.length === 0 && <p className="nm-vide">Aucun site ne correspond à ces filtres.</p>}
+            {trierProblemesEnTete(sitesAffiches, etatSites).map((site) => {
+              const e = etatSites[site.id] || {};
+              return (
+                <div key={site.id} className={`nm-site${e.en_alerte ? " alerte" : ""}`}>
+                  <div className="nm-site-nom">{site.nom}</div>
+                  {e.en_alerte && <span className="nm-site-badge">{libelleProbleme(e)}</span>}
+                  <div className="nm-site-lieu">{[site.rue, site.quartier, site.ville].filter(Boolean).join(" · ")}</div>
+                  <div className="nm-site-actions">
+                    <button
+                      className="principal"
+                      disabled={site.latitude == null || site.longitude == null}
+                      title={site.latitude == null ? "Ce site n'a pas de coordonnées" : "Zoomer sur le site et ouvrir sa fiche"}
+                      onClick={() => {
+                        setCibleVue({ lat: site.latitude, lng: site.longitude, zoom: 17 });
+                        setTimeout(() => refsMarqueurs.current[`site-${site.id}`]?.openPopup(), 1300);
+                      }}
+                    >
+                      <Icone nom="localisation" taille={14} /> Position
+                    </button>
+                    <button onClick={() => navigate(`/topologie?site=${site.id}`)}>
+                      <Icone nom="topologie" taille={14} /> Topologie
+                    </button>
+                    <button onClick={() => telechargerFiche(site)} title="Fiche d'intervention (PDF)">
+                      <Icone nom="journal" taille={14} /> Fiche
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {afficherFormulaireScan && (
         <div style={panneauStyle}>
           <h3>Scanner une plage IP</h3>
@@ -1244,32 +1276,16 @@ const handleSubmitScan = async (e) => {
       )}
 
       {afficherFormulaireSite && (
-        <div style={panneauStyle}>
-          <h3>Nouveau site</h3>
-          <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
-            <button type="button" onClick={() => setModeSiteGps(false)} style={{ ...boutonStyle, flex: 1, marginBottom: 0, fontWeight: modeSiteGps ? "normal" : "bold" }}>Par adresse</button>
-            <button type="button" onClick={() => setModeSiteGps(true)} style={{ ...boutonStyle, flex: 1, marginBottom: 0, fontWeight: modeSiteGps ? "bold" : "normal" }}>Par coordonnées GPS</button>
-          </div>
-          <p style={{ fontSize: "12px", color: "#555" }}>
-            {modeSiteGps
-              ? "Le pays, la ville et le quartier sont remplis automatiquement à partir des coordonnées."
-              : "La position est calculée automatiquement à partir du quartier/ville/pays."}
-          </p>
-          <form onSubmit={handleSubmitSite}>
-            <input name="nom" placeholder="Nom du site" value={formSite.nom} onChange={handleChangeSite} required style={inputStyle} />
-            {modeSiteGps ? (
-              <input placeholder="Coordonnées GPS (ex. 4.0511, 9.7679)" value={coordSite} onChange={(e) => setCoordSite(e.target.value)} required style={inputStyle} />
-            ) : (
-              <>
-                <input name="pays" placeholder="Pays" value={formSite.pays} onChange={handleChangeSite} required style={inputStyle} />
-                <input name="ville" placeholder="Ville" value={formSite.ville} onChange={handleChangeSite} required style={inputStyle} />
-                <input name="quartier" placeholder="Quartier (optionnel)" value={formSite.quartier} onChange={handleChangeSite} style={inputStyle} />
-              </>
-            )}
-            <input name="repere" placeholder="Repère à proximité (optionnel, ex. restaurant, école...)" value={formSite.repere} onChange={handleChangeSite} style={inputStyle} />
-            <button type="submit" style={boutonStyle}>Créer le site</button>
-            <button type="button" onClick={() => setAfficherFormulaireSite(false)} style={boutonStyle}>Annuler</button>
-          </form>
+        <div style={{ ...panneauStyle, maxHeight: "85vh", overflowY: "auto", width: 340 }}>
+          <FormulaireSite
+            position={positionNouveauSite}
+            paysParDefaut={paysUrl || ""}
+            onCree={() => {
+              fermerCreationSite();
+              chargerDonnees();
+            }}
+            onAnnuler={fermerCreationSite}
+          />
         </div>
       )}
 
@@ -1338,6 +1354,7 @@ const handleSubmitScan = async (e) => {
             <input name="pays" placeholder="Pays" value={formModifSite.pays} onChange={handleChangeModifSite} required style={inputStyle} />
             <input name="ville" placeholder="Ville" value={formModifSite.ville} onChange={handleChangeModifSite} required style={inputStyle} />
             <input name="quartier" placeholder="Quartier (optionnel)" value={formModifSite.quartier} onChange={handleChangeModifSite} style={inputStyle} />
+            <input name="rue" placeholder="Rue (optionnel)" value={formModifSite.rue} onChange={handleChangeModifSite} style={inputStyle} />
             <input name="repere" placeholder="Repère à proximité (optionnel)" value={formModifSite.repere} onChange={handleChangeModifSite} style={inputStyle} />
             <button type="submit" style={boutonStyle}>Enregistrer</button>
             <button type="button" onClick={() => setAfficherModifSite(false)} style={boutonStyle}>Annuler</button>
@@ -1375,13 +1392,14 @@ const handleSubmitScan = async (e) => {
         style={{
           position: "absolute",
           top: 10,
-          left: 280,
+          left: 68,
           right: 340,
-          maxWidth: "660px",
+          maxWidth: "760px",
           zIndex: 1100,
         }}
       >
-        <form onSubmit={lancerRecherche} style={{ display: "flex", gap: "6px" }}>
+        <form onSubmit={lancerRecherche} style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+          {paysUrl && <span className="nm-pays" style={{ position: "static" }}>{paysUrl}</span>}
           <input
             value={requeteRecherche}
             onChange={(e) => {
@@ -1469,7 +1487,7 @@ const handleSubmitScan = async (e) => {
         <div
           style={{
             position: "absolute",
-            bottom: 30,
+            bottom: 76, // au-dessus de la barre de niveaux de zoom
             left: "50%",
             transform: "translateX(-50%)",
             zIndex: 1100,
@@ -1485,15 +1503,17 @@ const handleSubmitScan = async (e) => {
         </div>
       )}
 
-      <LegendeLiaisons style={{ left: 10, bottom: 95 }} />
+      <LegendeLiaisons style={{ right: 12, bottom: 96 }} />
+      <NiveauxZoom carte={carte} className="nz-bas-centre" />
 
       <div ref={mapWrapperRef} style={{ height: "100%", width: "100%" }}>
-      <MapContainer center={centreDefaut} zoom={12} zoomControl={false} style={{ height: "100%", width: "100%" }}>
+      <MapContainer ref={setCarte} center={centreDefaut} zoom={12} maxZoom={19} zoomControl={false} style={{ height: "100%", width: "100%" }}>
         <LayersControl position="bottomright">
           <LayersControl.BaseLayer checked name="Plan (rues, quartiers, commerces)">
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              maxZoom={19}
               className="carte-amelioree"
             />
           </LayersControl.BaseLayer>
@@ -1507,6 +1527,21 @@ const handleSubmitScan = async (e) => {
           </LayersControl.BaseLayer>
         </LayersControl>
         <SelecteurPosition onSelect={handleMapClick} />
+        {afficherFormulaireSite && positionNouveauSite && (
+          <Marker position={[positionNouveauSite.lat, positionNouveauSite.lng]} icon={creerIconeRecherche()} />
+        )}
+        {pointPropose && !afficherFormulaireSite && (
+          <Popup position={[pointPropose.lat, pointPropose.lng]} eventHandlers={{ remove: () => setPointPropose(null) }}>
+            <div style={{ display: "grid", gap: 8, minWidth: 180 }}>
+              <span style={{ fontSize: 12, color: "#64748b" }}>
+                {pointPropose.lat.toFixed(5)}, {pointPropose.lng.toFixed(5)}
+              </span>
+              <button onClick={creerSiteIci} style={{ ...boutonOutil("#16a34a"), boxShadow: "none" }}>
+                📍 Créer un site ici
+              </button>
+            </div>
+          </Popup>
+        )}
         <TraqueurZoom onZoomChange={setZoomActuel} />
         <ControleurVue cible={cibleVue} />
         <ControleurTaille dep={hauteurCarte} />
@@ -1552,6 +1587,7 @@ const handleSubmitScan = async (e) => {
                 <Popup>
                   <strong>{site.nom}</strong>
                   <br />
+                  {site.rue ? `${site.rue}, ` : ""}
                   {site.quartier ? `${site.quartier}, ` : ""}
                   {site.ville}, {site.pays}
                   {alertesSite.length > 0 && (
@@ -1586,7 +1622,24 @@ const handleSubmitScan = async (e) => {
                   <button onClick={() => copierCoordonnees(site.latitude, site.longitude)} style={{ marginTop: "6px" }}>
                     📋 Copier
                   </button>
-                  <br />
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                    <button onClick={() => telechargerFiche(site)} title="PDF : adresse, repère, lien et QR code d'itinéraire, carte de situation, état des équipements">
+                      📄 Fiche d'intervention
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 8 }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: "#64748b", marginRight: 2 }}>Zoom :</span>
+                    {NIVEAUX_ZOOM.map((n) => (
+                      <button
+                        key={n.id}
+                        title={n.detail}
+                        onClick={() => setCibleVue({ lat: site.latitude, lng: site.longitude, zoom: n.zoom })}
+                        style={{ padding: "2px 8px", fontSize: 12 }}
+                      >
+                        {n.libelle}
+                      </button>
+                    ))}
+                  </div>
                   <button onClick={() => navigate(`/topologie?site=${site.id}`)} style={{ marginTop: "8px", marginRight: "6px" }}>
                     📊 Voir la topologie
                   </button>
@@ -1772,26 +1825,14 @@ const handleSubmitScan = async (e) => {
   );
 }
 
-const barreOutilsStyle = {
-  position: "absolute",
-  top: 10,
-  left: 10,
-  zIndex: 1100,
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "flex-start",
-  gap: "8px",
-  maxWidth: "255px",
-};
-
 const boutonOutil = (fond) => ({
   background: fond,
   color: "white",
   border: "none",
   borderRadius: "20px",
-  padding: "8px 16px",
+  padding: "6px 14px",
   fontWeight: "bold",
-  fontSize: "13px",
+  fontSize: "12.5px",
   cursor: "pointer",
   boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
   whiteSpace: "nowrap",
@@ -1804,7 +1845,7 @@ const panneauStyle = {
   position: "absolute",
   top: 20,
   right: 20,
-  zIndex: 1000,
+  zIndex: 1020, // au-dessus de la légende des liaisons (1000), placée elle aussi à droite
   background: "white",
   padding: "20px",
   borderRadius: "8px",
