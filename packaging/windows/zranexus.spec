@@ -15,6 +15,9 @@ a = Analysis(
         "email_validator",
         "multipart",
         "psycopg2",
+        # terminal de diagnostic (WebSocket) : uvicorn charge son implémentation par son nom
+        "uvicorn.protocols.websockets.websockets_impl",
+        "uvicorn.protocols.websockets.auto",
     ],
     # Version installée : ni Celery ni Redis (planificateur intégré)
     excludes=["celery", "kombu", "billiard", "redis", "app.tasks", "app.celery_app", "tkinter"],

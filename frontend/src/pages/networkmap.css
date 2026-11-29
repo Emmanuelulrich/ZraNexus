@@ -11,7 +11,7 @@
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid #e6ebf5;
-  box-shadow: 0 10px 24px -12px rgba(15, 31, 107, 0.45);
+  box-shadow: 0 10px 24px -12px rgba(31, 43, 62, 0.45);
 }
 
 .nm-outils-sep {
@@ -41,7 +41,7 @@
 
 .nm-outil.actif {
   color: #fff;
-  background: linear-gradient(135deg, #4f7dff, #2449e0);
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
 }
 
 .nm-outil.vert.actif {
@@ -62,7 +62,7 @@
   transform: translate(-4px, -50%);
   padding: 6px 10px;
   border-radius: 8px;
-  background: #14205a;
+  background: #1f2b3e;
   color: #fff;
   font: 700 12.5px var(--police);
   white-space: nowrap;
@@ -90,7 +90,7 @@
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid #e6ebf5;
-  box-shadow: 0 10px 24px -12px rgba(15, 31, 107, 0.45);
+  box-shadow: 0 10px 24px -12px rgba(31, 43, 62, 0.45);
   font: 800 14px var(--police);
   color: var(--encre);
   white-space: nowrap;
@@ -177,7 +177,7 @@
   border-radius: 12px;
   background: #f7f9fe;
   border: 1px solid #edf1fa;
-  border-left: 4px solid #2f5bea;
+  border-left: 4px solid #1d74f5;
 }
 
 .nm-site.alerte {
@@ -234,7 +234,7 @@
 
 .nm-site-actions button.principal {
   color: #fff;
-  background: #2f5bea;
+  background: #1d74f5;
 }
 
 .nm-site.alerte .nm-site-actions button.principal {

@@ -40,7 +40,27 @@ def sites_hors_service(db: Session) -> dict[int, int]:
     from app.models.equipement import Equipement
 
     comptes: dict[int, int] = {}
-    for (site_id,) in db.query(Equipement.site_id).filter(Equipement.statut == "indisponible").all():
+    # seuls les équipements supervisés avec alertes comptent : un switch non manageable (sans IP)
+    # n'est pas « hors service », un PC « suivi sans alerte » éteint non plus
+    indisponibles = db.query(Equipement.site_id).filter(
+        Equipement.statut == "indisponible",
+        Equipement.adresse_ip.isnot(None),
+        Equipement.adresse_ip != "",
+        Equipement.mode_supervision == "alerte",
+    )
+    for (site_id,) in indisponibles.all():
+        if site_id:
+            comptes[site_id] = comptes.get(site_id, 0) + 1
+    # un équipement qui répond mais dont un service surveillé (HTTP, FTP…) est tombé compte aussi
+    from app.models.service_surveille import ServiceSurveille
+
+    services_tombes = (
+        db.query(Equipement.site_id, Equipement.id)
+        .join(ServiceSurveille, ServiceSurveille.equipement_id == Equipement.id)
+        .filter(ServiceSurveille.statut == "injoignable", Equipement.statut == "disponible", Equipement.mode_supervision == "alerte")
+        .distinct()
+    )
+    for site_id, _ in services_tombes.all():
         if site_id:
             comptes[site_id] = comptes.get(site_id, 0) + 1
     return comptes

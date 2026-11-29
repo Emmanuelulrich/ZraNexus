@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../services/api";
+import "./admin.css";
 
 function TypesEquipements() {
   const [types, setTypes] = useState([]);
@@ -51,52 +52,55 @@ function TypesEquipements() {
   };
 
   return (
-    <div style={{ padding: "20px" }}>
-      <h2>Types d'équipement — Icônes</h2>
-      <p style={{ fontSize: "13px", color: "#666" }}>
-        Associe une icône personnalisée à un type d'équipement, utile quand la détection automatique ne trouve pas d'icône adaptée.
-      </p>
-      {erreur && <p style={{ color: "red" }}>{erreur}</p>}
-      {message && <p style={{ color: "green" }}>{message}</p>}
+    <div className="pg">
+      <div className="pg-entete">
+        <div>
+          <h1>Icônes des types</h1>
+          <p>Associe une icône personnalisée à un type d'équipement, quand aucune icône adaptée n'est trouvée automatiquement.</p>
+        </div>
+      </div>
+      {erreur && <div className="pg-message erreur">{erreur}</div>}
+      {message && <div className="pg-message succes">{message}</div>}
 
-      <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "16px" }}>
-        <thead>
-          <tr style={{ borderBottom: "2px solid #ccc", textAlign: "left" }}>
-            <th style={{ padding: "8px" }}>Icône actuelle</th>
-            <th style={{ padding: "8px" }}>Libellé</th>
-            <th style={{ padding: "8px" }}>Nouveau fichier</th>
-            <th style={{ padding: "8px" }}></th>
-          </tr>
-        </thead>
-        <tbody>
-          {types.map((t) => (
-            <tr key={t.id} style={{ borderBottom: "1px solid #eee" }}>
-              <td style={{ padding: "8px" }}>
-                {t.icone ? (
-                  <img
-                    src={`${apiUrl}${t.icone}`}
-                    alt={t.libelle}
-                    style={{ width: "32px", height: "32px", objectFit: "contain" }}
-                  />
-                ) : (
-                  <span style={{ color: "#999", fontSize: "12px" }}>Aucune icône</span>
-                )}
-              </td>
-              <td style={{ padding: "8px" }}>{t.libelle}</td>
-              <td style={{ padding: "8px" }}>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleChoixFichier(t.id, e.target.files[0])}
-                />
-              </td>
-              <td style={{ padding: "8px" }}>
-                <button onClick={() => uploaderIcone(t.id)}>Uploader</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="pg-carte">
+        <h2>Types d'équipement</h2>
+        <p className="pg-aide">{types.length} type(s)</p>
+        <div className="pg-table-cadre">
+          <table className="pg-table">
+            <thead>
+              <tr>
+                <th style={{ width: 90 }}>Icône</th>
+                <th>Type</th>
+                <th>Nouvelle image</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {types.map((t) => (
+                <tr key={t.id}>
+                  <td>
+                    {t.icone ? (
+                      <img src={`${apiUrl}${t.icone}`} alt={t.libelle} style={{ width: 36, height: 36, objectFit: "contain", display: "block" }} />
+                    ) : (
+                      <span className="pg-badge">Aucune</span>
+                    )}
+                  </td>
+                  <td><strong>{t.libelle}</strong></td>
+                  <td>
+                    <input type="file" accept="image/*" onChange={(e) => handleChoixFichier(t.id, e.target.files[0])} style={{ border: "none", padding: 0 }} />
+                  </td>
+                  <td>
+                    <div className="pg-actions">
+                      <button type="button" className="pg-btn petit" disabled={!fichiersChoisis[t.id]} onClick={() => uploaderIcone(t.id)}>Envoyer l'icône</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {types.length === 0 && <div className="pg-vide">Aucun type d'équipement.</div>}
+        </div>
+      </div>
     </div>
   );
 }

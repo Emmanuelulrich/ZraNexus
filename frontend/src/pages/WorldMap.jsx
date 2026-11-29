@@ -9,6 +9,10 @@ import NiveauxZoom from "../components/NiveauxZoom";
 import { clePays, memePays } from "../utils/pays";
 import { libelleProbleme, trierProblemesEnTete } from "../utils/alertes";
 import "./worldmap.css";
+import MemoireFondCarte from "../components/MemoireFondCarte";
+import { lireFondCarte } from "../utils/fondCarte";
+
+const CLE_FOND = "zn-fond-carte-monde";
 
 // Fonds de carte Esri (utilisables sans clé d'API)
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
@@ -108,6 +112,7 @@ const ICONE_NOUVEAU_SITE = L.divIcon({
 });
 
 export default function WorldMap() {
+  const [fond] = useState(() => lireFondCarte(CLE_FOND, "Plan"));
   const navigate = useNavigate();
   const [pays, setPays] = useState([]);
   const [sites, setSites] = useState([]);
@@ -279,8 +284,9 @@ export default function WorldMap() {
         zoomControl={false}
         className="wm-carte"
       >
+        <MemoireFondCarte cle={CLE_FOND} />
         <LayersControl position="bottomright">
-          <LayersControl.BaseLayer checked name="Plan">
+          <LayersControl.BaseLayer checked={fond === "Plan"} name="Plan">
             <LayerGroup>
               {/* Vue d'ensemble épurée ; à partir de l'échelle d'une ville, plan OpenStreetMap détaillé (écoles, commerces, stations…) */}
               <TileLayer attribution={ATTRIBUTION_ESRI} url={`${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`} maxZoom={12} />
@@ -288,16 +294,16 @@ export default function WorldMap() {
               <TileLayer attribution={ATTRIBUTION_OSM} url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" minZoom={13} maxZoom={19} />
             </LayerGroup>
           </LayersControl.BaseLayer>
-          <LayersControl.BaseLayer name="Détaillé">
+          <LayersControl.BaseLayer checked={fond === "Détaillé"} name="Détaillé">
             <TileLayer attribution={ATTRIBUTION_ESRI} url={`${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`} maxZoom={19} />
           </LayersControl.BaseLayer>
-          <LayersControl.BaseLayer name="Sombre">
+          <LayersControl.BaseLayer checked={fond === "Sombre"} name="Sombre">
             <LayerGroup>
               <TileLayer attribution={ATTRIBUTION_ESRI} url={`${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`} maxNativeZoom={16} maxZoom={19} />
               <TileLayer url={`${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`} maxNativeZoom={16} maxZoom={19} />
             </LayerGroup>
           </LayersControl.BaseLayer>
-          <LayersControl.BaseLayer name="Satellite">
+          <LayersControl.BaseLayer checked={fond === "Satellite"} name="Satellite">
             <TileLayer
               attribution="Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics"
               url={`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`}
@@ -518,11 +524,11 @@ export default function WorldMap() {
                 <strong>{l.type_liaison || "Type non renseigné"}</strong>
                 <span className="wm-liaison-cat">{LIBELLE_CATEGORIE[l.categorie] || LIBELLE_CATEGORIE.inconnu}</span>
                 <div>
-                  {l.site_source} — <em>{l.equipement_source}</em>
+                  {l.site_source} : <em>{l.equipement_source}</em>
                   {l.interface_source ? ` [${l.interface_source}]` : ""}
                 </div>
                 <div>
-                  ↕ {l.site_destination} — <em>{l.equipement_destination}</em>
+                  ↕ {l.site_destination} : <em>{l.equipement_destination}</em>
                   {l.interface_destination ? ` [${l.interface_destination}]` : ""}
                 </div>
                 {l.debit && <div>Débit : {l.debit}</div>}

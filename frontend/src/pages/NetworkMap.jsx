@@ -2,10 +2,11 @@ import { useEffect, useState, useRef } from "react";
 import { MapContainer, TileLayer, LayersControl, ZoomControl, Marker, Popup, Polyline, Circle, useMapEvents, useMap } from "react-leaflet";
 import L from "leaflet";
 import api from "../services/api";
-import html2canvas from "html2canvas";
 import LegendeLiaisons from "../components/LegendeLiaisons";
 import NiveauxZoom from "../components/NiveauxZoom";
 import { NIVEAUX_ZOOM } from "../utils/niveauxZoom";
+import { estHorsService, etatEquipement, ETATS_EQUIPEMENT, MODES_SUPERVISION, modeParDefaut } from "../utils/statutEquipement";
+import ScanSnmp from "../components/ScanSnmp";
 import { Icone } from "../components/Icones";
 import "./networkmap.css";
 
@@ -18,6 +19,10 @@ import { memePays } from "../utils/pays";
 import { analyserCoordonnees, geocoderAdresse, geocoderInverse } from "../utils/geocodage";
 import FormulaireSite from "../components/FormulaireSite";
 import { descriptionServeur, libelleProbleme, trierProblemesEnTete } from "../utils/alertes";
+import MemoireFondCarte from "../components/MemoireFondCarte";
+import { lireFondCarte } from "../utils/fondCarte";
+
+const CLE_FOND = "zn-fond-carte-pays";
 const SEUIL_ZOOM_EQUIPEMENT = 15;
 const API_URL = import.meta.env.VITE_API_URL || ""; // vide = même origine (nginx relaie /uploads)
 
@@ -293,9 +298,9 @@ const ICONES_PAR_CATEGORIE = {
   defaut: "/icons/type_inconnu.png",
 };
 
-function creerIconeEquipement(statut, alertesEq, typeLibelle, iconePersonnalisee, manageable) {
+function creerIconeEquipement(etat, alertesEq, typeLibelle, iconePersonnalisee, manageable) {
   const aUneAlerte = alertesEq.length > 0;
-  const couleurFond = statut === "disponible" ? "#2ecc71" : "#e74c3c";
+  const couleurFond = ETATS_EQUIPEMENT[etat].couleur;
   const info = aUneAlerte ? graviteInfo(alertesEq) : null;
   const couleurOnde = info ? info.couleur : couleurFond;
   const epaisseurHalo = info ? 2 + info.score * 2 : 2;
@@ -436,6 +441,7 @@ function calculerPositionsEquipements(sites, equipements) {
 }
 
 function NetworkMap() {
+  const [fond] = useState(() => lireFondCarte(CLE_FOND, "Plan (rues, quartiers, commerces)"));
   const navigate = useNavigate();
   const { pays: paysUrl } = useParams(); // présent quand on arrive depuis le globe (/carte/:pays)
   const [searchParams] = useSearchParams();
@@ -462,6 +468,8 @@ function NetworkMap() {
   adresse_ip: "",
   adresse_mac: "",
   type_id: "",
+  mode_supervision: "alerte",
+  nom_hote: "",
 });
 
   const [afficherHistorique, setAfficherHistorique] = useState(false);
@@ -488,9 +496,6 @@ const [etatSites, setEtatSites] = useState({});
   const [resultatPing, setResultatPing] = useState({});
 const [pingEnCours, setPingEnCours] = useState(null);
 const [afficherFormulaireScan, setAfficherFormulaireScan] = useState(false);
-const [formScan, setFormScan] = useState({ site_id: "", ip_debut: "", ip_fin: "" });
-const [resultatScan, setResultatScan] = useState(null);
-const [scanEnCours, setScanEnCours] = useState(false);
   const [afficherFormulaireLiaison, setAfficherFormulaireLiaison] = useState(false);
   const [formLiaison, setFormLiaison] = useState({
     equipement_source_id: "",
@@ -621,7 +626,7 @@ const [scanEnCours, setScanEnCours] = useState(false);
       let annuleGps = false;
       geocoderInverse(coord.lat, coord.lng)
         .then((l) => {
-          if (!annuleGps) setResultatsRecherche([{ nom: `📍 ${coord.lat}, ${coord.lng} — ${[l.quartier, l.ville, l.pays].filter(Boolean).join(", ")}`, lat: coord.lat, lng: coord.lng }]);
+          if (!annuleGps) setResultatsRecherche([{ nom: `📍 ${coord.lat}, ${coord.lng} : ${[l.quartier, l.ville, l.pays].filter(Boolean).join(", ")}`, lat: coord.lat, lng: coord.lng }]);
         })
         .catch(() => {});
       return () => {
@@ -736,7 +741,7 @@ const [scanEnCours, setScanEnCours] = useState(false);
   const equipementsFiltres = equipements.filter((eq) => {
   if (filtreType && eq.type_id !== parseInt(filtreType)) return false;
   if (filtreSite && eq.site_id !== parseInt(filtreSite)) return false;
-  if (filtreStatut && eq.statut !== filtreStatut) return false;
+  if (filtreStatut && etatEquipement(eq) !== filtreStatut) return false;
   if (filtreManageable === "oui" && eq.manageable !== true) return false;
   if (filtreManageable === "non" && eq.manageable !== false) return false;
   return true;
@@ -800,7 +805,10 @@ const lancerPing = async (equipement) => {
   };
 
   const handleChangeEquipement = (e) => {
-    setFormEquipement({ ...formEquipement, [e.target.name]: e.target.value });
+    const suite = { ...formEquipement, [e.target.name]: e.target.value };
+    // Le mode de supervision suit le type choisi (PC : suivi sans alerte)
+    if (e.target.name === "type_id") suite.mode_supervision = modeParDefaut(types.find((t) => String(t.id) === e.target.value)?.libelle);
+    setFormEquipement(suite);
   };
 
   const handleSubmitEquipement = async (e) => {
@@ -821,6 +829,7 @@ const lancerPing = async (equipement) => {
         "/api/equipements",
         {
           ...nettoyerEquipement(formEquipement),
+          snmp_communaute: (formEquipement.snmp_communaute || "").trim() || null,
           site_id: siteSelectionne.id,
           type_id: typeIdFinal ? parseInt(typeIdFinal) : null,
         },
@@ -828,7 +837,7 @@ const lancerPing = async (equipement) => {
       );
 
       setAfficherFormulaireEquipement(false);
-      setFormEquipement({ nom: "", adresse_ip: "", adresse_mac: "", type_id: "" });
+      setFormEquipement({ nom: "", adresse_ip: "", adresse_mac: "", type_id: "", mode_supervision: "alerte", nom_hote: "" });
       setNouveauType("");
       setSiteSelectionne(null);
       chargerDonnees();
@@ -883,7 +892,7 @@ const lancerPing = async (equipement) => {
       setSiteEnModification(null);
       chargerDonnees();
     } catch (err) {
-      setErreur("Adresse introuvable — vérifie le quartier/ville/pays saisis.");
+      setErreur("Adresse introuvable : vérifie le quartier/ville/pays saisis.");
     }
   };
 
@@ -896,6 +905,10 @@ const lancerPing = async (equipement) => {
       type_id: equipement.type_id || "",
       priorite: equipement.priorite || "normale",
       portee_wifi_metres: equipement.portee_wifi_metres || "",
+      mode_supervision: equipement.mode_supervision || "alerte",
+      nom_hote: equipement.nom_hote || "",
+      source_arp: !!equipement.source_arp,
+      snmp_communaute: "",
     });
     setAfficherModifEquipement(true);
   };
@@ -909,7 +922,14 @@ const lancerPing = async (equipement) => {
     try {
       await api.put(
         `/api/equipements/${equipementEnModification.id}`,
-        { ...nettoyerEquipement(formModifEquipement), type_id: formModifEquipement.type_id ? parseInt(formModifEquipement.type_id) : null },
+        {
+          ...nettoyerEquipement(formModifEquipement),
+          type_id: formModifEquipement.type_id ? parseInt(formModifEquipement.type_id) : null,
+          // communauté SNMP : nouvelle valeur, "" pour retirer la source ARP, null pour garder l'actuelle
+          snmp_communaute: formModifEquipement.source_arp
+            ? (formModifEquipement.snmp_communaute || "").trim() || null
+            : equipementEnModification.source_arp ? "" : null,
+        },
         { headers }
       );
       setAfficherModifEquipement(false);
@@ -923,36 +943,6 @@ const lancerPing = async (equipement) => {
   const handleChangeLiaison = (e) => {
     setFormLiaison({ ...formLiaison, [e.target.name]: e.target.value });
   };
-const handleChangeScan = (e) => {
-  setFormScan({ ...formScan, [e.target.name]: e.target.value });
-};
-
-const handleSubmitScan = async (e) => {
-  e.preventDefault();
-  setScanEnCours(true);
-  setResultatScan(null);
-  try {
-    const res = await api.post(
-      "/api/equipements/scan",
-      {
-        site_id: parseInt(formScan.site_id),
-        ip_debut: formScan.ip_debut,
-        ip_fin: formScan.ip_fin || null,
-      },
-      { headers }
-    );
-    setResultatScan(res.data);
-    chargerDonnees();
-    const siteScanne = sites.find((s) => s.id === parseInt(formScan.site_id));
-    if (siteScanne && siteScanne.latitude && siteScanne.longitude) {
-      setCibleVue({ lat: siteScanne.latitude, lng: siteScanne.longitude, zoom: 16 });
-    }
-  } catch (err) {
-    setErreur("Erreur lors du scan de la plage IP.");
-  } finally {
-    setScanEnCours(false);
-  }
-};
   const handleSubmitLiaison = async (e) => {
     e.preventDefault();
     try {
@@ -988,16 +978,7 @@ const handleSubmitScan = async (e) => {
       setErreur("Erreur lors de la suppression de la liaison.");
     }
   };
-  
-  const exporterCartePNG = () => {
-  if (!mapWrapperRef.current) return;
-  html2canvas(mapWrapperRef.current, { useCORS: true }).then((canvas) => {
-    const lien = document.createElement("a");
-    lien.download = `carte-reseau-${new Date().toISOString().slice(0, 10)}.png`;
-    lien.href = canvas.toDataURL("image/png");
-    lien.click();
-  });
-};
+
   const resultatsInternes = rechercherLocal(requeteRecherche, sites, equipements);
   const centreDefaut = [4.0511, 9.7679];
 
@@ -1043,16 +1024,13 @@ const handleSubmitScan = async (e) => {
         <button className={`nm-outil${afficherFormulaireLiaison ? " actif" : ""}`} data-libelle="Nouvelle liaison" aria-label="Nouvelle liaison" onClick={() => setAfficherFormulaireLiaison(true)}>
           <Icone nom="lien" taille={20} />
         </button>
-        <button className={`nm-outil${afficherFormulaireScan ? " actif" : ""}`} data-libelle="Scanner une plage IP" aria-label="Scanner une plage IP" onClick={() => setAfficherFormulaireScan(true)}>
+        <button className={`nm-outil${afficherFormulaireScan ? " actif" : ""}`} data-libelle="Scanner un équipement (SNMP)" aria-label="Scanner un équipement (SNMP)" onClick={() => setAfficherFormulaireScan(true)}>
           <Icone nom="radar" taille={20} />
         </button>
         <button className={`nm-outil${afficherFiltres ? " actif" : ""}`} data-libelle="Filtres" aria-label="Filtres" onClick={() => setAfficherFiltres(true)}>
           <Icone nom="filtre" taille={20} />
         </button>
         <span className="nm-outils-sep" />
-        <button className="nm-outil" data-libelle="Capture de la carte (PNG)" aria-label="Capture de la carte (PNG)" onClick={exporterCartePNG}>
-          <Icone nom="image" taille={20} />
-        </button>
         <button
           className={`nm-outil${pleinEcran ? " actif" : ""}`}
           data-libelle={pleinEcran ? "Quitter le plein écran" : "Plein écran"}
@@ -1103,7 +1081,7 @@ const handleSubmitScan = async (e) => {
               const equipement = equipements.find((e) => e.id === a.equipement_id);
               return (
                 <li key={a.id} style={{ marginBottom: "10px", borderLeft: "3px solid #e74c3c", paddingLeft: "8px" }}>
-                  <strong>{a.gravite}</strong> — {a.message}
+                  <strong>{a.gravite}</strong> : {a.message}
                   <br />
                   <span style={{ color: "#777" }}>
                     {equipement ? `Équipement : ${equipement.nom}` : site ? `Site : ${site.nom}` : ""}
@@ -1188,38 +1166,7 @@ const handleSubmitScan = async (e) => {
         </div>
       )}
       {afficherFormulaireScan && (
-        <div style={panneauStyle}>
-          <h3>Scanner une plage IP</h3>
-          <p style={{ fontSize: "12px", color: "#555" }}>
-            Si "IP fin" est vide, le scan couvre tout le /24 (1 à 254) à partir du préfixe de "IP début".
-          </p>
-          <form onSubmit={handleSubmitScan}>
-            <select name="site_id" value={formScan.site_id} onChange={handleChangeScan} required style={inputStyle}>
-              <option value="">-- Site --</option>
-              {sites.map((s) => (
-                <option key={s.id} value={s.id}>{s.nom}</option>
-              ))}
-            </select>
-            <input name="ip_debut" placeholder="IP début (ex: 192.168.8.1)" value={formScan.ip_debut} onChange={handleChangeScan} required style={inputStyle} />
-            <input name="ip_fin" placeholder="IP fin (optionnel)" value={formScan.ip_fin} onChange={handleChangeScan} style={inputStyle} />
-            <button type="submit" style={boutonStyle} disabled={scanEnCours}>
-              {scanEnCours ? "Scan en cours..." : "Lancer le scan"}
-            </button>
-            <button type="button" onClick={() => { setAfficherFormulaireScan(false); setResultatScan(null); }} style={boutonStyle}>
-              Fermer
-            </button>
-          </form>
-          {resultatScan && (
-            <div style={{ marginTop: "10px", fontSize: "13px" }}>
-              <p><strong>{resultatScan.adresses_trouvees.length}</strong> adresse(s) répondent au ping.</p>
-              <p><strong>{resultatScan.equipements_crees.length}</strong> nouvel(aux) équipement(s) créé(s).</p>
-              {resultatScan.types_detectes !== undefined && (
-                <p><strong>{resultatScan.types_detectes}</strong> type(s) détecté(s) automatiquement.</p>
-              )}
-              <p style={{ color: "#888" }}>{resultatScan.adresses_echec.length} adresse(s) sans réponse.</p>
-            </div>
-          )}
-        </div>
+        <ScanSnmp sites={sites} siteParDefaut={siteSelectionne?.id} onFermer={() => setAfficherFormulaireScan(false)} onEnregistre={() => chargerDonnees()} />
       )}
       {afficherFormulaireLiaison && (
         <div style={{ ...panneauStyle, maxHeight: "85vh", overflowY: "auto" }}>
@@ -1229,7 +1176,7 @@ const handleSubmitScan = async (e) => {
           </p>
           <form onSubmit={handleSubmitLiaison}>
             <select name="equipement_source_id" value={formLiaison.equipement_source_id} onChange={handleChangeLiaison} required style={inputStyle}>
-              <option value="">-- Équipement source --</option>
+              <option value="">Équipement source…</option>
               {equipements.map((eq) => {
                 const site = tousLesSites.find((s) => s.id === eq.site_id);
                 return (
@@ -1240,7 +1187,7 @@ const handleSubmitScan = async (e) => {
               })}
             </select>
             <select name="equipement_destination_id" value={formLiaison.equipement_destination_id} onChange={handleChangeLiaison} required style={inputStyle}>
-              <option value="">-- Équipement destination --</option>
+              <option value="">Équipement destination…</option>
               {equipements.map((eq) => {
                 const site = tousLesSites.find((s) => s.id === eq.site_id);
                 return (
@@ -1251,7 +1198,7 @@ const handleSubmitScan = async (e) => {
               })}
             </select>
             <select name="type_liaison" value={formLiaison.type_liaison} onChange={handleChangeLiaison} required style={inputStyle}>
-              <option value="">-- Type de connexion --</option>
+              <option value="">Type de connexion…</option>
               {["filaire", "sans_fil"].map((cat) => (
                 <optgroup key={cat} label={LIBELLE_CATEGORIE[cat]}>
                   {Object.entries(TYPES_LIAISON)
@@ -1266,8 +1213,8 @@ const handleSubmitScan = async (e) => {
             </select>
             <input name="interface_source" placeholder="Interface source (ex: e0/0)" value={formLiaison.interface_source} onChange={handleChangeLiaison} style={inputStyle} />
             <input name="interface_destination" placeholder="Interface destination (ex: e0/1)" value={formLiaison.interface_destination} onChange={handleChangeLiaison} style={inputStyle} />
-            <input name="debit" placeholder="Débit (ex: 1 Gbit/s) — optionnel" value={formLiaison.debit} onChange={handleChangeLiaison} style={inputStyle} />
-            <input name="sous_reseau" placeholder="Sous-réseau (ex: 10.0.0.0/30) — optionnel" value={formLiaison.sous_reseau} onChange={handleChangeLiaison} style={inputStyle} />
+            <input name="debit" placeholder="Débit (ex: 1 Gbit/s), optionnel" value={formLiaison.debit} onChange={handleChangeLiaison} style={inputStyle} />
+            <input name="sous_reseau" placeholder="Sous-réseau (ex: 10.0.0.0/30), optionnel" value={formLiaison.sous_reseau} onChange={handleChangeLiaison} style={inputStyle} />
             <input name="description" placeholder="Description (optionnel)" value={formLiaison.description} onChange={handleChangeLiaison} style={inputStyle} />
             <button type="submit" style={boutonStyle}>Créer la liaison</button>
             <button type="button" onClick={() => setAfficherFormulaireLiaison(false)} style={boutonStyle}>Annuler</button>
@@ -1297,8 +1244,15 @@ const handleSubmitScan = async (e) => {
             <input name="nom" placeholder="Nom de l'équipement" value={formEquipement.nom} onChange={handleChangeEquipement} required style={inputStyle} />
             <input name="adresse_ip" placeholder="Adresse IP (le statut est déterminé par ping)" value={formEquipement.adresse_ip} onChange={handleChangeEquipement} style={inputStyle} />
             <input name="adresse_mac" placeholder="Adresse MAC (optionnel)" value={formEquipement.adresse_mac} onChange={handleChangeEquipement} style={inputStyle} />
+            <input name="nom_hote" placeholder="Nom d'hôte DNS (facultatif, ex. PC-COMPTA-01)" title="Pour un équipement en DHCP : son adresse IP est relue dans le DNS à chaque vérification." value={formEquipement.nom_hote || ""} onChange={handleChangeEquipement} style={inputStyle} />
+            <input name="snmp_communaute" placeholder="Communauté SNMP (facultatif : source ARP)" title="Routeur, pare-feu ou switch L3 dont la table ARP donne la MAC des appareils du site (SNMP en lecture seule)." value={formEquipement.snmp_communaute || ""} onChange={handleChangeEquipement} autoComplete="off" style={inputStyle} />
+            <select name="mode_supervision" value={formEquipement.mode_supervision || "alerte"} onChange={handleChangeEquipement} style={inputStyle} title={MODES_SUPERVISION[formEquipement.mode_supervision || "alerte"].aide}>
+              {Object.entries(MODES_SUPERVISION).map(([cle, m]) => (
+                <option key={cle} value={cle}>{m.libelle}</option>
+              ))}
+            </select>
             <select name="type_id" value={formEquipement.type_id} onChange={handleChangeEquipement} style={inputStyle}>
-              <option value="">-- Type d'équipement --</option>
+              <option value="">Type d'équipement…</option>
               {types.map((t) => (
                 <option key={t.id} value={t.id}>{t.libelle}</option>
               ))}
@@ -1328,7 +1282,7 @@ const handleSubmitScan = async (e) => {
 
       {afficherHistorique && (
         <div style={panneauStyle}>
-          <h3>Historique — {equipementSelectionne?.nom}</h3>
+          <h3>Historique : {equipementSelectionne?.nom}</h3>
           {historiqueEquipement.length === 0 && <p style={{ fontSize: "13px" }}>Aucun changement enregistré.</p>}
           <ul style={{ paddingLeft: "16px", fontSize: "13px", maxHeight: "300px", overflowY: "auto" }}>
             {historiqueEquipement.map((h) => (
@@ -1369,8 +1323,21 @@ const handleSubmitScan = async (e) => {
             <input name="nom" placeholder="Nom de l'équipement" value={formModifEquipement.nom} onChange={handleChangeModifEquipement} required style={inputStyle} />
             <input name="adresse_ip" placeholder="Adresse IP (le statut est recalculé si elle change)" value={formModifEquipement.adresse_ip} onChange={handleChangeModifEquipement} style={inputStyle} />
             <input name="adresse_mac" placeholder="Adresse MAC (optionnel)" value={formModifEquipement.adresse_mac} onChange={handleChangeModifEquipement} style={inputStyle} />
+            <input name="nom_hote" placeholder="Nom d'hôte DNS (facultatif, ex. PC-COMPTA-01)" title="Pour un équipement en DHCP : son adresse IP est relue dans le DNS à chaque vérification." value={formModifEquipement.nom_hote || ""} onChange={handleChangeModifEquipement} style={inputStyle} />
+            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, margin: "2px 0 6px" }}>
+              <input type="checkbox" checked={!!formModifEquipement.source_arp} onChange={(e) => setFormModifEquipement({ ...formModifEquipement, source_arp: e.target.checked })} />
+              Source ARP (SNMP)
+            </label>
+            {formModifEquipement.source_arp && (
+              <input name="snmp_communaute" placeholder={equipementEnModification?.source_arp ? "Communauté SNMP (vide = garder l'actuelle)" : "Communauté SNMP en lecture seule"} required={!equipementEnModification?.source_arp} value={formModifEquipement.snmp_communaute || ""} onChange={handleChangeModifEquipement} autoComplete="off" style={inputStyle} />
+            )}
+            <select name="mode_supervision" value={formModifEquipement.mode_supervision || "alerte"} onChange={handleChangeModifEquipement} style={inputStyle} title={MODES_SUPERVISION[formModifEquipement.mode_supervision || "alerte"].aide}>
+              {Object.entries(MODES_SUPERVISION).map(([cle, m]) => (
+                <option key={cle} value={cle}>{m.libelle}</option>
+              ))}
+            </select>
             <select name="type_id" value={formModifEquipement.type_id} onChange={handleChangeModifEquipement} style={inputStyle}>
-              <option value="">-- Type d'équipement --</option>
+              <option value="">Type d'équipement…</option>
               {types.map((t) => (
                 <option key={t.id} value={t.id}>{t.libelle}</option>
               ))}
@@ -1452,7 +1419,7 @@ const handleSubmitScan = async (e) => {
                       style={{ padding: "8px 12px", fontSize: "12px", cursor: "pointer", borderBottom: "1px solid #eee" }}
                     >
                       {res.genre === "site" ? "🏢" : "🖧"} <strong>{res.titre}</strong>
-                      {res.detail && <span style={{ color: "#777" }}> — {res.detail}</span>}
+                      {res.detail && <span style={{ color: "#777" }}> : {res.detail}</span>}
                     </li>
                   ))}
                 </ul>
@@ -1508,8 +1475,9 @@ const handleSubmitScan = async (e) => {
 
       <div ref={mapWrapperRef} style={{ height: "100%", width: "100%" }}>
       <MapContainer ref={setCarte} center={centreDefaut} zoom={12} maxZoom={19} zoomControl={false} style={{ height: "100%", width: "100%" }}>
+        <MemoireFondCarte cle={CLE_FOND} />
         <LayersControl position="bottomright">
-          <LayersControl.BaseLayer checked name="Plan (rues, quartiers, commerces)">
+          <LayersControl.BaseLayer checked={fond !== "Satellite"} name="Plan (rues, quartiers, commerces)">
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -1517,7 +1485,7 @@ const handleSubmitScan = async (e) => {
               className="carte-amelioree"
             />
           </LayersControl.BaseLayer>
-          <LayersControl.BaseLayer name="Satellite">
+          <LayersControl.BaseLayer checked={fond === "Satellite"} name="Satellite">
             <TileLayer
               attribution="Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics"
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
@@ -1667,14 +1635,34 @@ const handleSubmitScan = async (e) => {
                   key={`eq-${eq.id}`}
                   ref={(m) => { if (m) refsMarqueurs.current[`eq-${eq.id}`] = m; }}
                   position={position}
-                  icon={creerIconeEquipement(eq.statut, alertesEq, libelleDuType(eq.type_id), iconeDuType(eq.type_id), eq.manageable)}
+                  icon={creerIconeEquipement(etatEquipement(eq), alertesEq, libelleDuType(eq.type_id), iconeDuType(eq.type_id), eq.manageable)}
                 >
                   <Popup>
                     <strong>{eq.nom}</strong>
                     <br />
                     Site : {site.nom}
                     <br />
-                    Statut : {eq.statut}
+                    Statut : <strong style={{ color: ETATS_EQUIPEMENT[etatEquipement(eq)].texte }}>{ETATS_EQUIPEMENT[etatEquipement(eq)].libelle}</strong>
+                    <br />
+                    {eq.zabbix_hostid && (
+                      <>
+                        Disponibilité : {eq.disponibilite_par === "zabbix" ? "vue par Zabbix" : "ping de ZraNexus"}
+                        <br />
+                      </>
+                    )}
+                    Supervision : {MODES_SUPERVISION[eq.mode_supervision || "alerte"].libelle}
+                    {eq.source_arp && (
+                      <>
+                        <br />
+                        Source ARP (SNMP) : activée
+                      </>
+                    )}
+                    {eq.nom_hote && (
+                      <>
+                        <br />
+                        Nom d'hôte : {eq.nom_hote}
+                      </>
+                    )}
                     <br />
                     Type : {libelleDuType(eq.type_id) || "Non déterminé"}
                     <br />
@@ -1700,7 +1688,7 @@ const handleSubmitScan = async (e) => {
                       <div style={{ marginTop: "6px" }}>
                         {alertesEq.map((a) => (
                           <div key={a.id} style={{ borderLeft: "3px solid #e74c3c", paddingLeft: "6px", marginBottom: "6px" }}>
-                            <strong style={{ color: "#e74c3c" }}>{a.gravite}</strong> — {a.message}
+                            <strong style={{ color: "#e74c3c" }}>{a.gravite}</strong> : {a.message}
                             <br />
                             <span style={{ fontSize: "12px", color: "#888" }}>
                               {descriptionServeur(a)}
@@ -1775,7 +1763,7 @@ const handleSubmitScan = async (e) => {
           if (!siteSource?.latitude || !siteDestination?.latitude) return null;
           const nomSite = (s, local) => (local ? s.nom : `${s.nom} (${s.pays})`);
 
-          const horsService = eqSource.statut === "indisponible" || eqDestination.statut === "indisponible";
+          const horsService = estHorsService(eqSource) || estHorsService(eqDestination);
           const modeEquipement = false; // équipements masqués sur la carte (visibles uniquement dans les topologies)
           const memeSite = siteSource.id === siteDestination.id;
 

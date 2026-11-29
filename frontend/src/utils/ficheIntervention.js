@@ -4,6 +4,7 @@
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import api from "../services/api";
+import { estHorsService, estSupervise, etatEquipement, ETATS_EQUIPEMENT } from "./statutEquipement";
 
 export const lienItineraire = (site) => `https://www.google.com/maps/dir/?api=1&destination=${site.latitude},${site.longitude}`;
 
@@ -208,7 +209,8 @@ export async function genererFicheIntervention(site) {
   }
 
   // État du site
-  const indisponibles = equipements.filter((e) => e.statut === "indisponible").length;
+  const indisponibles = equipements.filter(estHorsService).length;
+  const nonSupervises = equipements.filter((e) => !estSupervise(e)).length;
   const ligneSiPlusDePlace = (besoin) => {
     if (y + besoin > 282) {
       doc.addPage();
@@ -228,13 +230,19 @@ export async function genererFicheIntervention(site) {
   doc.text(
     propre(
       probleme
-        ? `À problème : ${indisponibles} équipement(s) indisponible(s) sur ${equipements.length}, ${alertes.length} alerte(s) en cours`
-        : `Aucun problème : ${equipements.length} équipement(s) disponible(s), aucune alerte`
+        ? `À problème : ${indisponibles} équipement(s) indisponible(s) sur ${equipements.length - nonSupervises} supervisé(s), ${alertes.length} alerte(s) en cours`
+        : `Aucun problème : ${equipements.length - nonSupervises} équipement(s) supervisé(s) disponible(s), aucune alerte`
     ),
     marge,
     y
   );
   y += 7;
+  if (nonSupervises) {
+    doc.setFontSize(9);
+    doc.setTextColor(...DOUX);
+    doc.text(propre(`${nonSupervises} équipement(s) non supervisé(s) : sans adresse IP, leur état n'est pas vérifiable (ex. switch non manageable).`), marge, y - 2);
+    y += 5;
+  }
 
   if (equipements.length) {
     const colonnes = [
@@ -255,7 +263,7 @@ export async function genererFicheIntervention(site) {
     entete();
     doc.setFont("helvetica", "normal");
     // indisponibles en premier : ce sont eux que le technicien vient voir
-    const tries = [...equipements].sort((a, b) => Number(b.statut === "indisponible") - Number(a.statut === "indisponible") || a.nom.localeCompare(b.nom));
+    const tries = [...equipements].sort((a, b) => Number(estHorsService(b)) - Number(estHorsService(a)) || a.nom.localeCompare(b.nom));
     for (const e of tries) {
       if (y > 282) {
         doc.addPage();
@@ -268,10 +276,10 @@ export async function genererFicheIntervention(site) {
       doc.text(doc.splitTextToSize(propre(e.nom), 66)[0], colonnes[0].x, y);
       doc.text(doc.splitTextToSize(propre(typeParId[e.type_id] || "Type inconnu"), 42)[0], colonnes[1].x, y);
       doc.text(propre(e.adresse_ip || "-"), colonnes[2].x, y);
-      const hs = e.statut === "indisponible";
-      doc.setTextColor(...(hs ? ROUGE : VERT));
+      const etat = etatEquipement(e);
+      doc.setTextColor(...(etat === "indisponible" ? ROUGE : etat === "disponible" ? VERT : DOUX));
       doc.setFont("helvetica", "bold");
-      doc.text(hs ? "Indisponible" : "Disponible", colonnes[3].x, y);
+      doc.text(propre(ETATS_EQUIPEMENT[etat].libelle), colonnes[3].x, y);
       doc.setFont("helvetica", "normal");
       doc.setDrawColor(235, 239, 247);
       doc.line(marge, y + 2.2, marge + largeurUtile, y + 2.2);

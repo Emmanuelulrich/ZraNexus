@@ -41,8 +41,23 @@ export default function LegendeLiaisons({ style, ouverteParDefaut = false }) {
           ))}
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "6px", borderTop: "1px solid #eee", paddingTop: "6px" }}>
             <ApercuLiaison type="ethernet" horsService />
-            <span>Un équipement relié est indisponible</span>
+            <span>Liaison coupée : un équipement relié est indisponible</span>
           </div>
+          <div style={{ color: "#777", margin: "6px 0 2px" }}>Pastille au bout de la liaison (topologie)</div>
+          {[
+            ["#22c55e", "L'équipement répond"],
+            ["#f59e0b", "Un de ses services ne répond plus"],
+            ["#ef4444", "Équipement indisponible"],
+            ["#94a3b8", "Non supervisé ou hors ligne"],
+          ].map(([couleur, texte]) => (
+            <div key={couleur} style={{ display: "flex", alignItems: "center", gap: "8px", margin: "2px 0" }}>
+              <svg width={50} height={14} style={{ flexShrink: 0 }} aria-hidden="true">
+                <line x1={2} y1={7} x2={36} y2={7} stroke="#5b6b82" strokeWidth={2.5} />
+                <circle cx={40} cy={7} r={4.5} fill={couleur} stroke="#fff" strokeWidth={2} />
+              </svg>
+              <span>{texte}</span>
+            </div>
+          ))}
         </div>
       )}
     </div>

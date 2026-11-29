@@ -33,7 +33,18 @@ def recevoir_alerte_zabbix(
     if not serveur:
         raise HTTPException(status_code=403, detail=f"Serveur Zabbix non reconnu (IP {ip_appelante})")
 
-    nouvelle_alerte = AlerteZabbix(**alerte_in.dict(), serveur_zabbix_id=serveur.id)
+    donnees = alerte_in.dict()
+    hostid = donnees.pop("zabbix_hostid", None)
+    if hostid and not donnees.get("equipement_id"):
+        equipement = (
+            db.query(Equipement)
+            .filter(Equipement.zabbix_hostid == str(hostid), Equipement.serveur_zabbix_id == serveur.id)
+            .first()
+        )
+        if equipement:
+            donnees["equipement_id"] = equipement.id
+            donnees["site_id"] = donnees.get("site_id") or equipement.site_id
+    nouvelle_alerte = AlerteZabbix(**donnees, serveur_zabbix_id=serveur.id)
     db.add(nouvelle_alerte)
     db.commit()
     db.refresh(nouvelle_alerte)

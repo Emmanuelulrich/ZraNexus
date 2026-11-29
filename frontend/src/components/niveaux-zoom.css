@@ -8,7 +8,7 @@
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid #e6ebf5;
-  box-shadow: 0 10px 24px -12px rgba(15, 31, 107, 0.45);
+  box-shadow: 0 10px 24px -12px rgba(31, 43, 62, 0.45);
   font-family: var(--police);
 }
 
@@ -39,7 +39,7 @@
 
 .nz button.actif {
   color: #fff;
-  background: linear-gradient(135deg, #4f7dff, #2449e0);
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
 }
 
 .nz-niveau {

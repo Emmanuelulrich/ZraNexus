@@ -4,6 +4,7 @@ import { TraceLiaison } from "../components/TraceLiaison";
 import LegendeLiaisons from "../components/LegendeLiaisons";
 import { couleurLiaison, courtLiaison, libelleLiaison, categorieLiaison, LIBELLE_CATEGORIE } from "../utils/liaisonTypes";
 import { urlIconeEquipement } from "../utils/iconesEquipements";
+import { etatEquipement, estHorsService, ETATS_EQUIPEMENT } from "../utils/statutEquipement";
 import "./plansite.css";
 
 // Taille des icônes d'équipement : proportionnelle à la largeur affichée du plan (échelle réglable)
@@ -131,7 +132,7 @@ function PlanSite() {
         liaison: l,
         source,
         destination,
-        horsService: source.statut === "indisponible" || destination.statut === "indisponible",
+        horsService: estHorsService(source) || estHorsService(destination),
         decalage: (i - (total[k] - 1) / 2) * ECART_LIAISONS,
         // position de l'étiquette le long du trait (0 à 1) : étalées pour ne pas se chevaucher
         positionEtiquette: 0.5 + (i - (total[k] - 1) / 2) * 0.22,
@@ -254,7 +255,7 @@ function PlanSite() {
               setLargeurPlan(site?.largeur_plan_metres || "");
             }}
           >
-            <option value="">-- Choisir un site --</option>
+            <option value="">Choisir un site…</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.nom}
@@ -268,7 +269,7 @@ function PlanSite() {
             <label className="ps-champ">
               <span>Placer un équipement</span>
               <select value={equipementAPositionner} onChange={(e) => setEquipementAPositionner(e.target.value)}>
-                <option value="">-- Sélectionner un équipement --</option>
+                <option value="">Sélectionner un équipement…</option>
                 {equipementsDuSite.map((eq) => (
                   <option key={eq.id} value={eq.id}>
                     {eq.nom}
@@ -322,7 +323,7 @@ function PlanSite() {
                   setValeurPorteeAffichee(eq?.portee_wifi_affichee_metres ?? eq?.portee_wifi_metres ?? "");
                 }}
               >
-                <option value="">-- Équipement --</option>
+                <option value="">Équipement…</option>
                 {equipementsDuSite
                   .filter((eq) => eq.position_sur_plan && eq.portee_wifi_metres > 0)
                   .map((eq) => (
@@ -444,7 +445,7 @@ function PlanSite() {
                           className="ps-liaison-clic"
                           onClick={() => setLiaisonSelectionnee(selectionnee ? null : liaison.id)}
                         >
-                          <title>{`${source.nom} ↔ ${destination.nom} — ${libelleLiaison(liaison.type_liaison)}`}</title>
+                          <title>{`${source.nom} ↔ ${destination.nom} : ${libelleLiaison(liaison.type_liaison)}`}</title>
                         </path>
                       )}
                     </g>
@@ -483,17 +484,17 @@ function PlanSite() {
                 const typeObjet = types.find((ty) => ty.id === eq.type_id);
                 // mêmes règles que la Topologie : icône personnalisée du type, sinon icône de sa catégorie (ou « type inconnu »)
                 const urlIcone = urlIconeEquipement(typeObjet?.libelle, typeObjet?.icone);
-                const disponible = eq.statut === "disponible";
+                const etat = etatEquipement(eq);
                 return (
                   <div
                     key={eq.id}
                     className="ps-equipement"
-                    title={`${eq.nom}${eq.adresse_ip ? ` — ${eq.adresse_ip}` : ""} — ${disponible ? "Disponible" : "Indisponible"}`}
+                    title={`${eq.nom}${eq.adresse_ip ? ` (${eq.adresse_ip})` : ""} : ${ETATS_EQUIPEMENT[etat].libelle}`}
                     draggable
                     onDragStart={(e) => handleDragStart(e, eq.id)}
                     style={{ left: `${eq.position_sur_plan.x * 100}%`, top: `${eq.position_sur_plan.y * 100}%`, transform: `translate(-50%, -${taille / 2}px)` }}
                   >
-                    <div className={`ps-marqueur${disponible ? " disponible" : ""}`} style={{ width: taille, height: taille }}>
+                    <div className={`ps-marqueur ${etat}`} style={{ width: taille, height: taille }}>
                       <img src={urlIcone} alt={typeObjet?.libelle || "Type inconnu"} />
                     </div>
                     {afficherNoms && (

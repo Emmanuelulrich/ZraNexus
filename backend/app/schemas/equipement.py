@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import Literal, Optional
 from app.models.equipement import ModeConnexion, StatutEquipement, PrioriteEquipement
 
 
@@ -19,6 +19,8 @@ class EquipementBase(BaseModel):
     niveau_confiance_type: Optional[float] = None
     statut: Optional[StatutEquipement] = StatutEquipement.disponible
     manageable: Optional[bool] = None
+    mode_supervision: Optional[Literal["alerte", "suivi", "aucun"]] = None
+    nom_hote: Optional[str] = None
     priorite: Optional[PrioriteEquipement] = PrioriteEquipement.normale
     position_sur_plan: Optional[PositionSurPlan] = None
     portee_wifi_metres: Optional[float] = None
@@ -26,7 +28,8 @@ class EquipementBase(BaseModel):
 
 
 class EquipementCreate(EquipementBase):
-    pass
+    # Jamais renvoyée par l'API (voir EquipementOut.source_arp)
+    snmp_communaute: Optional[str] = None
 
 
 class EquipementUpdate(BaseModel):
@@ -39,6 +42,10 @@ class EquipementUpdate(BaseModel):
     type_detecte_auto: Optional[bool] = None
     niveau_confiance_type: Optional[float] = None
     statut: Optional[StatutEquipement] = None
+    manageable: Optional[bool] = None
+    mode_supervision: Optional[Literal["alerte", "suivi", "aucun"]] = None
+    nom_hote: Optional[str] = None
+    snmp_communaute: Optional[str] = None  # "" : ne plus utiliser ce routeur comme source ARP
     priorite: Optional[PrioriteEquipement] = None
     position_sur_plan: Optional[PositionSurPlan] = None
     portee_wifi_metres: Optional[float] = None
@@ -47,12 +54,22 @@ class EquipementUpdate(BaseModel):
 
 class EquipementOut(EquipementBase):
     id: int
+    source_arp: bool = False
+    services_injoignables: int = 0
+    adresses_priorite: Optional[list] = None
+    ip_repondante: Optional[str] = None
+    zabbix_hostid: Optional[str] = None
+    disponibilite_par: Optional[str] = None  # « zabbix » : état repris de Zabbix ; « zranexus » : ping de ZraNexus
 
     class Config:
         from_attributes = True
 
 
-class ScanRequest(BaseModel):
+class ScanSnmpRequest(BaseModel):
     site_id: int
-    ip_debut: str
-    ip_fin: Optional[str] = None
+    adresse_ip: str
+    communaute: str
+    categorie: Optional[str] = None  # routeur | switch_l3 | switch | parefeu… (vide : type deviné)
+    adresses_priorite: Optional[list[str]] = None  # IP de l'appareil dans l'ordre choisi ; la 1re devient l'adresse principale
+    enregistrer: bool = False
+    fusionner_ids: list[int] = []

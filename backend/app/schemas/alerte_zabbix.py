@@ -6,6 +6,7 @@ from datetime import datetime
 class AlerteZabbixCreate(BaseModel):
     equipement_id: Optional[int] = None
     site_id: Optional[int] = None
+    zabbix_hostid: Optional[str] = None  # {HOST.ID} dans le webhook : relie l'alerte à l'équipement importé
     gravite: str
     message: str
 

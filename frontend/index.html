@@ -8,6 +8,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
     <title>ZraNexus</title>
+    <script>
+      try {
+        if (localStorage.getItem("zn-theme") === "sombre") document.documentElement.dataset.theme = "sombre";
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

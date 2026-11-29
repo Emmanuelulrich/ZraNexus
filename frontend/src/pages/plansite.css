@@ -114,7 +114,7 @@
 
 .ps-bouton.principal {
   color: #fff;
-  background: linear-gradient(135deg, #4f7dff, #2449e0);
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
 }
 
 .ps-bouton:disabled {
@@ -184,7 +184,7 @@
 .ps-zoom button.actif {
   color: #fff;
   border-color: transparent;
-  background: linear-gradient(135deg, #4f7dff, #2449e0);
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
 }
 
 .ps-zoom > span:not(.ps-zoom-sep) {
@@ -273,7 +273,7 @@
 }
 
 .ps-liaison.selectionnee path:not(.ps-liaison-clic) {
-  filter: drop-shadow(0 0 4px rgba(36, 73, 224, 0.55));
+  filter: drop-shadow(0 0 4px rgba(21, 101, 232, 0.55));
 }
 
 /* Étiquette du type de liaison, posée au milieu du trait */
@@ -291,11 +291,11 @@
   line-height: 1.5;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(15, 31, 107, 0.2);
+  box-shadow: 0 2px 6px rgba(31, 43, 62, 0.2);
 }
 
 .ps-etiquette.selectionnee {
-  box-shadow: 0 0 0 3px rgba(79, 125, 255, 0.45);
+  box-shadow: 0 0 0 3px rgba(47, 139, 255, 0.45);
 }
 
 /* Équipements */
@@ -319,6 +319,17 @@
 
 .ps-marqueur.disponible {
   border-color: #22c55e;
+}
+
+/* suivi sans alerte qui ne répond pas (ex. PC éteint) */
+.ps-marqueur.hors_ligne {
+  border-color: #8b9bb4;
+}
+
+/* sans IP : disponibilité non vérifiable */
+.ps-marqueur.non_supervise {
+  border-color: #94a3b8;
+  border-style: dashed;
 }
 
 .ps-marqueur img {
@@ -357,7 +368,7 @@
   background: #fff;
   border: 1px solid var(--bordure);
   border-radius: 14px;
-  box-shadow: 0 18px 40px -16px rgba(15, 31, 107, 0.45);
+  box-shadow: 0 18px 40px -16px rgba(31, 43, 62, 0.45);
   font-size: 13px;
 }
 

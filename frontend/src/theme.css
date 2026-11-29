@@ -9,7 +9,7 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus {
   outline: none;
   border-color: var(--bleu-400);
-  box-shadow: 0 0 0 3px rgba(79, 125, 255, 0.18);
+  box-shadow: 0 0 0 3px rgba(47, 139, 255, 0.18);
 }
 
 .btn-theme {
@@ -20,7 +20,7 @@ input:focus, select:focus, textarea:focus {
   padding: 9px 18px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 6px 16px -6px rgba(36, 73, 224, 0.6);
+  box-shadow: 0 6px 16px -6px rgba(21, 101, 232, 0.6);
 }
 
 .btn-theme:hover {

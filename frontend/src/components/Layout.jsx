@@ -16,6 +16,7 @@ const LIENS = [
   { separateur: true },
   { to: "/journal", label: "Journal d'activité", icone: "journal" },
   { to: "/comptes", label: "Gestion des comptes", icone: "comptes" },
+  { to: "/terminal", label: "Terminal", icone: "terminal", admin: true },
 ];
 
 // Pages affichées bord à bord (cartes, topologie) : pas de marge intérieure
@@ -37,6 +38,20 @@ export default function Layout({ children }) {
   const [reduite, setReduite] = useState(lireReduite);
   const [ouverteMobile, setOuverteMobile] = useState(false);
   const [utilisateur, setUtilisateur] = useState(null);
+  const [sombre, setSombre] = useState(() => document.documentElement.dataset.theme === "sombre");
+
+  // Thème clair / sombre : appliqué à toute l'application et mémorisé dans ce navigateur
+  const changerTheme = () => {
+    const suivant = !sombre;
+    setSombre(suivant);
+    if (suivant) document.documentElement.dataset.theme = "sombre";
+    else delete document.documentElement.dataset.theme;
+    try {
+      localStorage.setItem("zn-theme", suivant ? "sombre" : "clair");
+    } catch {
+      /* stockage indisponible : le thème vaut pour cette session */
+    }
+  };
 
   const pleine = PAGES_PLEINES.some((p) => location.pathname.startsWith(p));
 
@@ -83,11 +98,13 @@ export default function Layout({ children }) {
           <span className="zn-logo-tuile">
             <Logo taille={reduite ? 40 : 44} />
           </span>
-          <span className="zn-marque-nom">ZraNexus</span>
+          <span className="zn-marque-nom">
+            Zra<span>Nexus</span>
+          </span>
         </div>
 
         <nav className="zn-nav">
-          {LIENS.map((l, i) =>
+          {LIENS.filter((l) => !l.admin || utilisateur?.role === "admin").map((l, i) =>
             l.separateur ? (
               <hr key={`sep-${i}`} className="zn-separateur" />
             ) : (
@@ -126,6 +143,15 @@ export default function Layout({ children }) {
           </button>
           <div className="zn-topbar-espace" />
           <RechercheSites />
+          <button
+            type="button"
+            className="zn-bouton-icone"
+            onClick={changerTheme}
+            title={sombre ? "Passer en thème clair" : "Passer en thème sombre"}
+            aria-label={sombre ? "Passer en thème clair" : "Passer en thème sombre"}
+          >
+            <Icone nom={sombre ? "soleil" : "lune"} taille={19} />
+          </button>
           <button className="zn-bouton-deconnexion" onClick={deconnexion}>
             <Icone nom="deconnexion" taille={18} />
             <span>Déconnexion</span>
@@ -213,7 +239,7 @@ function RechercheSites() {
                 <strong>{s.nom}</strong>
                 <small>
                   {[s.ville, s.quartier, s.pays].filter(Boolean).join(" · ")}
-                  {etat[s.id]?.en_alerte && <em> — {libelleProbleme(etat[s.id])}</em>}
+                  {etat[s.id]?.en_alerte && <em> : {libelleProbleme(etat[s.id])}</em>}
                 </small>
               </span>
             </button>

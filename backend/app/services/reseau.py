@@ -2,8 +2,7 @@ import subprocess
 import re
 import socket
 from concurrent.futures import ThreadPoolExecutor
-from ipaddress import ip_address
-from icmplib import ping as icmp_ping, multiping
+from icmplib import ping as icmp_ping
 
 
 def ping_detaille(adresse_ip: str, count: int = 4):
@@ -61,21 +60,6 @@ def normaliser_mac(mac):
     if len(brut) != 12:
         raise ValueError("Adresse MAC invalide")
     return ":".join(brut[i:i + 2] for i in range(0, 12, 2)).upper()
-
-
-def generer_plage_ip(ip_debut: str, ip_fin: str) -> list[str]:
-    debut = int(ip_address(ip_debut))
-    fin = int(ip_address(ip_fin))
-    return [str(ip_address(i)) for i in range(debut, fin + 1)]
-
-
-def scanner_plage(ip_debut: str, ip_fin: str):
-    """Ping toutes les IP de la plage en parallèle. Retourne (adresses_actives, adresses_echec)."""
-    adresses = generer_plage_ip(ip_debut, ip_fin)
-    resultats = multiping(adresses, count=1, timeout=1, privileged=False, concurrent_tasks=50)
-    actives = [r.address for r in resultats if r.is_alive]
-    echecs = [r.address for r in resultats if not r.is_alive]
-    return actives, echecs
 
 
 # Signatures de ports par catégorie. L'ordre sert de priorité en cas d'égalité (les catégories
@@ -141,17 +125,3 @@ def detecter_categorie(ip: str):
     """Conservé pour compatibilité : comme detecter_categorie_et_manageable, sans le manageable."""
     categorie, confiance, _ = detecter_categorie_et_manageable(ip)
     return categorie, confiance
-
-
-def analyser_hotes(adresses: list[str]) -> dict:
-    """Pour chaque IP qui répond, retourne {ip: (mac, categorie, confiance)}. Analyse en parallèle."""
-    if not adresses:
-        return {}
-
-    def analyser(ip):
-        mac = recuperer_mac(ip)
-        categorie, confiance, manageable = detecter_categorie_et_manageable(ip)
-        return ip, (mac, categorie, confiance, manageable)
-
-    with ThreadPoolExecutor(max_workers=10) as pool:
-        return dict(pool.map(analyser, adresses))

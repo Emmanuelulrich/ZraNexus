@@ -11,6 +11,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import TypesEquipements from "./pages/TypesEquipements";
 import JournalActivite from "./pages/JournalActivite";
 import GestionComptes from "./pages/GestionComptes";
+import Terminal from "./pages/Terminal";
 
 // La carte d'un pays charge ses données au montage : on la recrée quand le pays ou le site ciblé change
 function CarteDuPays() {
@@ -35,6 +36,7 @@ function App() {
           <Route path="/types-equipements" element={<TypesEquipements />} />
           <Route path="/journal" element={<JournalActivite />} />
           <Route path="/comptes" element={<GestionComptes />} />
+          <Route path="/terminal" element={<Terminal />} />
         </Route>
       </Routes>
     </BrowserRouter>
