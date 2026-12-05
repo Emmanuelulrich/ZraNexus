@@ -38,7 +38,8 @@ if (-not (Test-Path $Python)) {
 Etape "ZraNexus.exe (PyInstaller)"
 Push-Location "$Racine\packaging\windows"
 Remove-Item -Recurse -Force "$Construction\dist" -ErrorAction SilentlyContinue
-& "$Racine\backend\.venv-build\Scripts\pyinstaller.exe" --noconfirm --clean --distpath "$Construction\dist" --workpath "$Construction\pyinstaller" zranexus.spec
+# python -m PyInstaller plutôt que pyinstaller.exe : le lanceur garde le chemin absolu du venv à sa création
+& $Python -m PyInstaller --noconfirm --clean --distpath "$Construction\dist" --workpath "$Construction\pyinstaller" zranexus.spec
 Verifier "échec de PyInstaller"
 Pop-Location
 
