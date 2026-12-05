@@ -16,6 +16,7 @@ function ServeursZabbix() {
   const [erreur, setErreur] = useState("");
   const [accesRefuse, setAccesRefuse] = useState(false);
   const [form, setForm] = useState({ nom: "", adresse_ip: "", adresse_mac: "", site_id: "", description: "" });
+  const [edition, setEdition] = useState(null); // { id, nom, adresse_ip, adresse_mac, site_id, description }
   const [configApi, setConfigApi] = useState(null); // { serveur, url_api, jeton_api, verifier_tls }
   const [serveurImport, setServeurImport] = useState(null);
   const [infoApi, setInfoApi] = useState({}); // serveur_id -> texte du dernier test
@@ -97,19 +98,39 @@ function ServeursZabbix() {
     }
   };
 
-  const changerMac = async (serveur) => {
-    const saisie = window.prompt("Adresse MAC (AA:BB:CC:DD:EE:FF) :", serveur.adresse_mac || "");
-    if (saisie === null) return;
+  const ouvrirEdition = (serveur) => {
+    setErreur("");
+    setEdition({
+      id: serveur.id,
+      nom: serveur.nom || "",
+      adresse_ip: serveur.adresse_ip || "",
+      adresse_ip_initiale: serveur.adresse_ip || "",
+      adresse_mac: serveur.adresse_mac || "",
+      site_id: serveur.site_id ? String(serveur.site_id) : "",
+      description: serveur.description || "",
+      erreur: "",
+    });
+  };
+
+  const enregistrerEdition = async (e) => {
+    e.preventDefault();
     try {
       await api.put(
-        `/api/serveurs-zabbix/${serveur.id}`,
-        { adresse_mac: saisie.trim() || null },
+        `/api/serveurs-zabbix/${edition.id}`,
+        {
+          nom: edition.nom.trim(),
+          adresse_ip: edition.adresse_ip.trim(),
+          adresse_mac: edition.adresse_mac.trim() || null,
+          site_id: edition.site_id ? parseInt(edition.site_id) : null,
+          description: edition.description.trim() || null,
+        },
         { headers }
       );
+      setEdition(null);
       setErreur("");
       charger();
     } catch (err) {
-      setErreur(messageApi(err, "Erreur lors de la modification de l'adresse MAC."));
+      setEdition((ed) => ({ ...ed, erreur: messageApi(err, "Erreur lors de la modification du serveur.") }));
     }
   };
 
@@ -242,8 +263,7 @@ function ServeursZabbix() {
                         {s.description && <div className="secondaire" style={{ fontSize: 12.5 }}>{s.description}</div>}
                       </td>
                       <td>
-                        <span className={s.adresse_mac ? "mono secondaire" : "secondaire"}>{s.adresse_mac || "Non renseignée"}</span>{" "}
-                        <button type="button" className="pg-btn secondaire petit" style={{ height: 26, padding: "0 8px", fontSize: 12 }} onClick={() => changerMac(s)}>Modifier</button>
+                        <span className={s.adresse_mac ? "mono secondaire" : "secondaire"}>{s.adresse_mac || "Non renseignée"}</span>
                       </td>
                       <td>
                         {sitePlace ? (
@@ -276,6 +296,7 @@ function ServeursZabbix() {
                       </td>
                       <td>
                         <div className="pg-actions">
+                          <button type="button" className="pg-btn secondaire petit" onClick={() => ouvrirEdition(s)}>Modifier</button>
                           <button type="button" className="pg-btn danger petit" onClick={() => supprimerServeur(s.id)}>Supprimer</button>
                         </div>
                       </td>
@@ -286,6 +307,47 @@ function ServeursZabbix() {
             </table>
             {serveurs.length === 0 && <div className="pg-vide">Aucun serveur Zabbix configuré.</div>}
           </div>
+        </div>
+      )}
+
+      {edition && (
+        <div className="pg-voile" style={{ zIndex: 1500 }} onClick={() => setEdition(null)}>
+          <form className="pg-fenetre" onSubmit={enregistrerEdition} onClick={(e) => e.stopPropagation()}>
+            <h2>Modifier le serveur « {edition.nom || "sans nom"} »</h2>
+            {edition.erreur && <div className="pg-message erreur">{edition.erreur}</div>}
+            <label className="pg-champ" style={{ marginBottom: 14 }}>
+              Nom du serveur
+              <input value={edition.nom} onChange={(e) => setEdition({ ...edition, nom: e.target.value })} required />
+            </label>
+            <label className="pg-champ" style={{ marginBottom: 14 }}>
+              Adresse IP
+              <input value={edition.adresse_ip} onChange={(e) => setEdition({ ...edition, adresse_ip: e.target.value })} required placeholder="192.168.1.5" />
+              {edition.adresse_ip.trim() !== edition.adresse_ip_initiale && (
+                <small>Les alertes ne seront acceptées que depuis cette nouvelle adresse. Si l'adresse de l'API contenait l'ancienne IP, elle sera mise à jour.</small>
+              )}
+            </label>
+            <label className="pg-champ" style={{ marginBottom: 14 }}>
+              Adresse MAC <small>(facultatif)</small>
+              <input value={edition.adresse_mac} onChange={(e) => setEdition({ ...edition, adresse_mac: e.target.value })} placeholder="AA:BB:CC:DD:EE:FF" />
+            </label>
+            <label className="pg-champ" style={{ marginBottom: 14 }}>
+              Site
+              <select value={edition.site_id} onChange={(e) => setEdition({ ...edition, site_id: e.target.value })} required>
+                <option value="">Choisir le site du serveur…</option>
+                {sites.map((site) => (
+                  <option key={site.id} value={site.id}>{site.nom}</option>
+                ))}
+              </select>
+            </label>
+            <label className="pg-champ" style={{ marginBottom: 14 }}>
+              Description <small>(facultatif)</small>
+              <input value={edition.description} onChange={(e) => setEdition({ ...edition, description: e.target.value })} />
+            </label>
+            <div className="pg-actions">
+              <button type="button" className="pg-btn secondaire" onClick={() => setEdition(null)}>Annuler</button>
+              <button type="submit" className="pg-btn">Enregistrer</button>
+            </div>
+          </form>
         </div>
       )}
 

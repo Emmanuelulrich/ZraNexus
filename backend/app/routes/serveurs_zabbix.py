@@ -112,6 +112,33 @@ def modifier_serveur(serveur_id: int, serveur_in: ServeurZabbixUpdate, db: Sessi
 
     donnees = serveur_in.dict(exclude_unset=True)
 
+    if "nom" in donnees:
+        nom = (donnees["nom"] or "").strip()
+        if not nom:
+            raise HTTPException(status_code=400, detail="Le nom du serveur est obligatoire")
+        donnees["nom"] = nom
+    if "adresse_ip" in donnees:
+        nouvelle_ip = (donnees["adresse_ip"] or "").strip()
+        if not nouvelle_ip:
+            raise HTTPException(status_code=400, detail="L'adresse IP est obligatoire")
+        doublon = (
+            db.query(ServeurZabbix)
+            .filter(ServeurZabbix.adresse_ip == nouvelle_ip, ServeurZabbix.id != serveur.id)
+            .first()
+        )
+        if doublon:
+            raise HTTPException(status_code=400, detail="Un serveur Zabbix avec cette adresse IP existe déjà")
+        donnees["adresse_ip"] = nouvelle_ip
+        # L'URL de l'API proposée par défaut contient l'ancienne IP : on la suit si elle n'est pas modifiée ici
+        ancienne_ip = serveur.adresse_ip
+        if (
+            nouvelle_ip != ancienne_ip
+            and "url_api" not in donnees
+            and serveur.url_api
+            and f"//{ancienne_ip}" in serveur.url_api
+        ):
+            donnees["url_api"] = serveur.url_api.replace(f"//{ancienne_ip}", f"//{nouvelle_ip}", 1)
+
     if "site_id" in donnees and donnees["site_id"] is not None:
         if not db.query(Site).filter(Site.id == donnees["site_id"]).first():
             raise HTTPException(status_code=404, detail="Site introuvable")

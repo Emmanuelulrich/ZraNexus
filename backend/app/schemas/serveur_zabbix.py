@@ -15,6 +15,7 @@ class ServeurZabbixCreate(BaseModel):
 
 class ServeurZabbixUpdate(BaseModel):
     nom: Optional[str] = None
+    adresse_ip: Optional[str] = None
     adresse_mac: Optional[str] = None
     site_id: Optional[int] = None
     description: Optional[str] = None
