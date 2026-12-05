@@ -115,6 +115,12 @@ const CHEMINS = {
     </>
   ),
   fermer: <path d="M6 6l12 12M18 6 6 18" />,
+  corbeille: (
+    <>
+      <path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13" />
+      <path d="M10 11v5M14 11v5" />
+    </>
+  ),
   terminal: (
     <>
       <rect x="2.5" y="4" width="19" height="16" rx="2" />

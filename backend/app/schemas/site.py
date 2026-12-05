@@ -1,3 +1,4 @@
+from datetime import datetime
 from pydantic import BaseModel
 from typing import Optional
 
@@ -26,6 +27,10 @@ class SiteUpdate(BaseModel):
     largeur_plan_metres: Optional[float] = None
 
 
+class DemandeSuppressionSite(BaseModel):
+    motif: Optional[str] = None
+
+
 class SiteOut(BaseModel):
     id: int
     nom: str
@@ -38,8 +43,11 @@ class SiteOut(BaseModel):
     plan_modelise: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
-    largeur_plan_metres: Optional[float] = None  
-    
+    largeur_plan_metres: Optional[float] = None
+    suppression_demandee_par: Optional[str] = None
+    suppression_demandee_le: Optional[datetime] = None
+    suppression_motif: Optional[str] = None
+
 
     class Config:
         from_attributes = True

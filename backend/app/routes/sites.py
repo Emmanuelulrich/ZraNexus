@@ -1,14 +1,16 @@
 import os
 import shutil
 import uuid
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.site import Site
 from app.models.permission import Permission
-from app.schemas.site import SiteCreate, SiteUpdate, SiteOut
+from app.schemas.site import SiteCreate, SiteUpdate, SiteOut, DemandeSuppressionSite
 from app.auth.security import get_current_user
+from app.routes.permissions import require_admin
 from app.config import UPLOADS_DIR
 
 router = APIRouter(prefix="/api/sites", tags=["sites"])
@@ -189,6 +191,17 @@ def get_etat_sites(db: Session = Depends(get_db), current_user=Depends(get_curre
     ]
 
 
+@router.get("/suppressions", response_model=list[SiteOut])
+def lister_demandes_suppression(db: Session = Depends(get_db), admin=Depends(require_admin)):
+    """Sites dont la suppression attend la validation d'un administrateur, les plus anciennes demandes d'abord."""
+    return (
+        db.query(Site)
+        .filter(Site.suppression_demandee_le.isnot(None))
+        .order_by(Site.suppression_demandee_le)
+        .all()
+    )
+
+
 @router.get("/{site_id}", response_model=SiteOut)
 def get_site(site_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
     site = db.query(Site).filter(Site.id == site_id).first()
@@ -215,15 +228,88 @@ def update_site(site_id: int, site_in: SiteUpdate, db: Session = Depends(get_db)
     return site
 
 
-@router.delete("/{site_id}")
-def delete_site(site_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+def _site_ou_404(db: Session, site_id: int) -> Site:
     site = db.query(Site).filter(Site.id == site_id).first()
     if not site:
         raise HTTPException(status_code=404, detail="Site introuvable")
+    return site
 
+
+def supprimer_site_et_dependances(db: Session, site: Site) -> dict:
+    """Supprime le site et tout ce qui en dépend : équipements (avec leurs liaisons, historique, interfaces…),
+    zones de topologie et sites autorisés des délégués. Les alertes et serveurs Zabbix restent, détachés."""
+    from app.models.alerte_zabbix import AlerteZabbix
+    from app.models.equipement import Equipement
+    from app.models.serveur_zabbix import ServeurZabbix
+    from app.models.service_surveille import ServiceSurveille
+    from app.models.zone_topologie import ZoneTopologie
+    from app.routes.equipements import supprimer_dependances
+
+    ids_equipements = [e.id for e in db.query(Equipement.id).filter(Equipement.site_id == site.id).all()]
+    nb_liaisons = 0
+    for equipement_id in ids_equipements:
+        nb_liaisons += supprimer_dependances(db, equipement_id)
+    if ids_equipements:
+        db.query(ServiceSurveille).filter(ServiceSurveille.equipement_id.in_(ids_equipements)).delete(synchronize_session=False)
+        db.query(ServeurZabbix).filter(ServeurZabbix.equipement_id.in_(ids_equipements)).update(
+            {ServeurZabbix.equipement_id: None}, synchronize_session=False
+        )
+        db.query(Equipement).filter(Equipement.id.in_(ids_equipements)).delete(synchronize_session=False)
+
+    db.query(ZoneTopologie).filter(ZoneTopologie.site_id == site.id).delete(synchronize_session=False)
+    db.query(Permission).filter(Permission.site_id == site.id).delete(synchronize_session=False)
+    db.query(AlerteZabbix).filter(AlerteZabbix.site_id == site.id).update({AlerteZabbix.site_id: None}, synchronize_session=False)
+    db.query(ServeurZabbix).filter(ServeurZabbix.site_id == site.id).update({ServeurZabbix.site_id: None}, synchronize_session=False)
     db.delete(site)
     db.commit()
-    return {"detail": "Site supprimé"}
+    return {"equipements_supprimes": len(ids_equipements), "liaisons_supprimees": nb_liaisons}
+
+
+@router.post("/{site_id}/demande-suppression", response_model=SiteOut)
+def demander_suppression_site(
+    site_id: int,
+    demande: DemandeSuppressionSite,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Un délégué ne supprime pas un site : il en fait la demande, qu'un administrateur valide ou refuse."""
+    site = _site_ou_404(db, site_id)
+    if current_user.role != "admin" and site.id not in sites_ids_autorises(db, current_user):
+        raise HTTPException(status_code=403, detail="Accès non autorisé à ce site")
+    if site.suppression_demandee_le:
+        raise HTTPException(status_code=409, detail=f"Suppression déjà demandée par {site.suppression_demandee_par}")
+
+    site.suppression_demandee_par = current_user.identifiant
+    site.suppression_demandee_le = datetime.utcnow()
+    site.suppression_motif = (demande.motif or "").strip()[:500] or None
+    db.commit()
+    db.refresh(site)
+    return site
+
+
+@router.delete("/{site_id}/demande-suppression", response_model=SiteOut)
+def annuler_demande_suppression_site(site_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    """Refus par un administrateur, ou retrait de sa propre demande par le délégué qui l'a faite."""
+    site = _site_ou_404(db, site_id)
+    if not site.suppression_demandee_le:
+        raise HTTPException(status_code=404, detail="Aucune demande de suppression pour ce site")
+    if current_user.role != "admin" and site.suppression_demandee_par != current_user.identifiant:
+        raise HTTPException(status_code=403, detail="Seul un administrateur peut refuser cette demande")
+
+    site.suppression_demandee_par = None
+    site.suppression_demandee_le = None
+    site.suppression_motif = None
+    db.commit()
+    db.refresh(site)
+    return site
+
+
+@router.delete("/{site_id}")
+def delete_site(site_id: int, db: Session = Depends(get_db), admin=Depends(require_admin)):
+    """Suppression définitive : réservée à l'administrateur (c'est ainsi qu'il valide une demande)."""
+    site = _site_ou_404(db, site_id)
+    resultat = supprimer_site_et_dependances(db, site)
+    return {"detail": "Site supprimé", **resultat}
 
 
 @router.post("/{site_id}/plan")

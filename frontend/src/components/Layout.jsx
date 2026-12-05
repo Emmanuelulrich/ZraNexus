@@ -16,6 +16,7 @@ const LIENS = [
   { separateur: true },
   { to: "/journal", label: "Journal d'activité", icone: "journal" },
   { to: "/comptes", label: "Gestion des comptes", icone: "comptes" },
+  { to: "/suppressions-sites", label: "Suppressions de sites", icone: "corbeille", admin: true, compteur: "suppressions" },
   { to: "/terminal", label: "Terminal", icone: "terminal", admin: true },
 ];
 
@@ -72,6 +73,21 @@ export default function Layout({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Administrateur : nombre de demandes de suppression de site à traiter, affiché dans le menu
+  const [nbSuppressions, setNbSuppressions] = useState(0);
+  useEffect(() => {
+    if (utilisateur?.role !== "admin") return;
+    const charger = () =>
+      api
+        .get("/api/sites/suppressions", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } })
+        .then((res) => setNbSuppressions(res.data.length))
+        .catch(() => {});
+    charger();
+    const minuteur = setInterval(charger, 60000);
+    return () => clearInterval(minuteur);
+  }, [utilisateur, location.pathname]);
+  const compteurs = { suppressions: nbSuppressions };
+
   const basculer = () => {
     if (window.matchMedia("(max-width: 900px)").matches) {
       setOuverteMobile((o) => !o);
@@ -118,6 +134,9 @@ export default function Layout({ children }) {
               >
                 <Icone nom={l.icone} taille={21} />
                 <span className="zn-lien-texte">{l.label}</span>
+                {l.compteur && compteurs[l.compteur] > 0 && (
+                  <span className="zn-lien-compteur" title={`${compteurs[l.compteur]} en attente`}>{compteurs[l.compteur]}</span>
+                )}
               </NavLink>
             )
           )}

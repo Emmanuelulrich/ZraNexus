@@ -527,6 +527,14 @@ const [afficherFormulaireScan, setAfficherFormulaireScan] = useState(false);
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };
 
+  // Rôle de l'utilisateur : un délégué demande la suppression d'un site, l'administrateur la valide
+  const [utilisateur, setUtilisateur] = useState(null);
+  useEffect(() => {
+    api.get("/users/me", { headers }).then((r) => setUtilisateur(r.data)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const estAdmin = utilisateur?.role === "admin";
+
   const chargerDonnees = async () => {
     try {
       const [sitesRes, equipementsRes, typesRes, liaisonsRes, alertesRes, etatRes] = await Promise.all([
@@ -864,6 +872,43 @@ const lancerPing = async (equipement) => {
       setAfficherHistorique(true);
     } catch (err) {
       setErreur("Erreur lors du chargement de l'historique.");
+    }
+  };
+
+  const supprimerSite = async (site) => {
+    const nbEquipements = equipements.filter((eq) => eq.site_id === site.id).length;
+    const detail = nbEquipements ? `\n\nSes ${nbEquipements} équipement(s) et leurs liaisons seront aussi supprimés.` : "";
+    if (!window.confirm(`Supprimer définitivement le site "${site.nom}" ?${detail}`)) return;
+    try {
+      await api.delete(`/api/sites/${site.id}`, { headers });
+      chargerDonnees();
+    } catch (err) {
+      setErreur(err.response?.data?.detail || "Erreur lors de la suppression du site.");
+    }
+  };
+
+  const demanderSuppressionSite = async (site) => {
+    const motif = window.prompt(
+      `Demander la suppression du site "${site.nom}" ?\nUn administrateur devra la valider.\n\nMotif (facultatif) :`,
+      ""
+    );
+    if (motif === null) return;
+    try {
+      await api.post(`/api/sites/${site.id}/demande-suppression`, { motif }, { headers });
+      chargerDonnees();
+    } catch (err) {
+      setErreur(err.response?.data?.detail || "Erreur lors de la demande de suppression.");
+    }
+  };
+
+  const annulerDemandeSuppressionSite = async (site) => {
+    const question = estAdmin ? `Refuser la suppression du site "${site.nom}" ?` : "Retirer votre demande de suppression ?";
+    if (!window.confirm(question)) return;
+    try {
+      await api.delete(`/api/sites/${site.id}/demande-suppression`, { headers });
+      chargerDonnees();
+    } catch (err) {
+      setErreur(err.response?.data?.detail || "Erreur lors de l'annulation de la demande.");
     }
   };
 
@@ -1614,9 +1659,36 @@ const lancerPing = async (equipement) => {
                   <button onClick={() => ouvrirFormulaireEquipement(site)} style={{ marginTop: "8px", marginRight: "6px" }}>
                     + Ajouter un équipement
                   </button>
-                  <button onClick={() => ouvrirModifSite(site)} style={{ marginTop: "8px" }}>
+                  <button onClick={() => ouvrirModifSite(site)} style={{ marginTop: "8px", marginRight: "6px" }}>
                     Modifier
                   </button>
+                  {site.suppression_demandee_le ? (
+                    <div style={{ marginTop: 8, padding: "6px 8px", background: "#fff7ed", border: "1px solid #fdba74", borderRadius: 4, fontSize: 12, color: "#9a3412" }}>
+                      <strong>Suppression demandée</strong> par {site.suppression_demandee_par}
+                      {site.suppression_motif && <div>Motif : {site.suppression_motif}</div>}
+                      {!estAdmin && <div>En attente de validation par un administrateur.</div>}
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                        {estAdmin && (
+                          <button onClick={() => supprimerSite(site)} style={{ color: "red" }}>
+                            Valider la suppression
+                          </button>
+                        )}
+                        {(estAdmin || site.suppression_demandee_par === utilisateur?.identifiant) && (
+                          <button onClick={() => annulerDemandeSuppressionSite(site)}>
+                            {estAdmin ? "Refuser" : "Retirer ma demande"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : estAdmin ? (
+                    <button onClick={() => supprimerSite(site)} style={{ marginTop: "8px", color: "red" }}>
+                      Supprimer le site
+                    </button>
+                  ) : utilisateur ? (
+                    <button onClick={() => demanderSuppressionSite(site)} style={{ marginTop: "8px", color: "red" }}>
+                      Demander la suppression
+                    </button>
+                  ) : null}
                 </Popup>
               </Marker>
             );

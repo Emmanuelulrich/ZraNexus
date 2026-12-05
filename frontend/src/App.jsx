@@ -12,6 +12,7 @@ import TypesEquipements from "./pages/TypesEquipements";
 import JournalActivite from "./pages/JournalActivite";
 import GestionComptes from "./pages/GestionComptes";
 import Terminal from "./pages/Terminal";
+import SuppressionsSites from "./pages/SuppressionsSites";
 
 // La carte d'un pays charge ses données au montage : on la recrée quand le pays ou le site ciblé change
 function CarteDuPays() {
@@ -37,6 +38,7 @@ function App() {
           <Route path="/journal" element={<JournalActivite />} />
           <Route path="/comptes" element={<GestionComptes />} />
           <Route path="/terminal" element={<Terminal />} />
+          <Route path="/suppressions-sites" element={<SuppressionsSites />} />
         </Route>
       </Routes>
     </BrowserRouter>
