@@ -60,6 +60,7 @@ const REGLES = [
   ["DELETE", `/api/topologie/zones/${N}`, "Suppression d'une zone de la topologie"],
 
   ["POST", `/api/type-equipements/${N}/icone`, "Import de l'icône d'un type d'équipement"],
+  ["DELETE", `/api/type-equipements/${N}/icone`, "Retour à l'icône par défaut d'un type d'équipement"],
   ["GET", `/api/type-equipements/${N}`, "Consultation d'un type d'équipement"],
   ["PUT", `/api/type-equipements/${N}`, "Modification d'un type d'équipement"],
   ["DELETE", `/api/type-equipements/${N}`, "Suppression d'un type d'équipement"],
