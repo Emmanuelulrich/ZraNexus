@@ -221,6 +221,17 @@ export default function WorldMap() {
     return trierProblemesEnTete(sitesFiltres.filter((s) => memePays(s.pays, paysOuvert)), etat);
   }, [paysOuvert, sitesFiltres, etat]);
 
+  // Pays visé par la barre de zoom : celui qu'on a cliqué (ses sites, sinon son marqueur)
+  const cibleZoom = useMemo(() => {
+    if (!paysOuvert) return null;
+    let points = sitesDuPays.filter((s) => s.latitude != null && s.longitude != null).map((s) => [s.latitude, s.longitude]);
+    if (points.length === 0) {
+      const marqueur = marqueurs.find((m) => memePays(m.pays, paysOuvert));
+      if (marqueur) points = [marqueur.position];
+    }
+    return { nom: paysOuvert, points };
+  }, [paysOuvert, sitesDuPays, marqueurs]);
+
   // Fiche d'intervention (PDF) d'un site : adresse, repère, lien et QR code d'itinéraire, carte, état
   // jsPDF et qrcode ne sont chargés qu'au premier usage (ils alourdiraient sinon toute l'application)
   const ficheIntervention = () => import("../utils/ficheIntervention");
@@ -355,7 +366,7 @@ export default function WorldMap() {
         ))}
       </MapContainer>
 
-      <NiveauxZoom carte={carte} className="nz-haut-centre" />
+      <NiveauxZoom carte={carte} cible={cibleZoom} className="nz-haut-centre" />
 
       {/* Filtres et compteurs */}
       <div className="wm-panneau wm-filtres">

@@ -737,6 +737,11 @@ const [afficherFormulaireScan, setAfficherFormulaireScan] = useState(false);
   const alertesDeLEquipement = (equipementId) => alertesActives.filter((a) => a.equipement_id === equipementId);
 
   const positionsEquipements = calculerPositionsEquipements(sites, equipements);
+  // Barre de zoom : vise le pays affiché (tous ses sites placés), pas seulement le centre de l'écran
+  const cibleZoom = {
+    nom: paysUrl || "tous les sites",
+    points: sites.filter((s) => s.latitude != null && s.longitude != null).map((s) => [s.latitude, s.longitude]),
+  };
   const villesDisponibles = [...new Set(sites.map((s) => s.ville).filter(Boolean))].sort();
   const sitesAffiches = sites.filter((site) => {
     const e = etatSites[site.id] || {};
@@ -1516,7 +1521,7 @@ const lancerPing = async (equipement) => {
       )}
 
       <LegendeLiaisons style={{ right: 12, bottom: 96 }} />
-      <NiveauxZoom carte={carte} className="nz-bas-centre" />
+      <NiveauxZoom carte={carte} cible={cibleZoom} className="nz-bas-centre" />
 
       <div ref={mapWrapperRef} style={{ height: "100%", width: "100%" }}>
       <MapContainer ref={setCarte} center={centreDefaut} zoom={12} maxZoom={19} zoomControl={false} style={{ height: "100%", width: "100%" }}>

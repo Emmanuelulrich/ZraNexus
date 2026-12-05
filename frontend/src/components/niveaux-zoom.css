@@ -37,6 +37,11 @@
   background: var(--bleu-50);
 }
 
+.nz button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .nz button.actif {
   color: #fff;
   background: linear-gradient(135deg, #1d74f5, #17b3e6);
