@@ -92,10 +92,6 @@ if engine.dialect.name == "postgresql":
     try:
         with engine.begin() as connexion:
             connexion.execute(text("ALTER TABLE sites ADD COLUMN IF NOT EXISTS rue VARCHAR(150)"))
-            # Demande de suppression d'un site, à valider par un administrateur
-            connexion.execute(text("ALTER TABLE sites ADD COLUMN IF NOT EXISTS suppression_demandee_par VARCHAR(50)"))
-            connexion.execute(text("ALTER TABLE sites ADD COLUMN IF NOT EXISTS suppression_demandee_le TIMESTAMP"))
-            connexion.execute(text("ALTER TABLE sites ADD COLUMN IF NOT EXISTS suppression_motif VARCHAR(500)"))
             # Équipements sans IP (non supervisés) marqués « indisponible » par les versions précédentes
             connexion.execute(text("UPDATE equipements SET statut = 'disponible' WHERE statut = 'indisponible' AND (adresse_ip IS NULL OR adresse_ip = '')"))
     except Exception as erreur_migration:

@@ -81,29 +81,6 @@
   flex-shrink: 0;
 }
 
-.zn-lien { position: relative; }
-
-/* Nombre d'éléments en attente (ex. demandes de suppression de site) */
-.zn-lien-compteur {
-  margin-left: auto;
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: #ef4444;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  text-align: center;
-  line-height: 18px;
-}
-
-.zn-app.reduite .zn-lien-compteur {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  margin: 0;
-}
-
 .zn-lien:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
