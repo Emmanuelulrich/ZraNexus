@@ -269,7 +269,7 @@ function categorieType(libelle) {
   if (t.includes("switch") || t.includes("commutateur")) return "switch";
   if (t.includes("serveur") || t.includes("server")) return "serveur";
   if (t.includes("pc") || t.includes("ordinateur") || t.includes("poste")) return "pc";
-  if (t.includes("pare-feu") || t.includes("parefeu") || t.includes("firewall")) return "parefeu";
+  if (/pare[\s-]*feu/.test(t) || t.includes("firewall")) return "parefeu"; // « Pare-feu », « Pare feu », « Parefeu »
   return "defaut";
 }
 // Icônes PNG (dossier frontend/public/icons/) associées à chaque catégorie détectée par categorieType()
