@@ -2,8 +2,7 @@ import subprocess
 import re
 import socket
 from concurrent.futures import ThreadPoolExecutor
-from ipaddress import ip_address
-from icmplib import ping as icmp_ping, multiping
+from icmplib import ping as icmp_ping
 
 
 def ping_detaille(adresse_ip: str, count: int = 4):
@@ -63,21 +62,6 @@ def normaliser_mac(mac):
     return ":".join(brut[i:i + 2] for i in range(0, 12, 2)).upper()
 
 
-def generer_plage_ip(ip_debut: str, ip_fin: str) -> list[str]:
-    debut = int(ip_address(ip_debut))
-    fin = int(ip_address(ip_fin))
-    return [str(ip_address(i)) for i in range(debut, fin + 1)]
-
-
-def scanner_plage(ip_debut: str, ip_fin: str):
-    """Ping toutes les IP de la plage en parallèle. Retourne (adresses_actives, adresses_echec)."""
-    adresses = generer_plage_ip(ip_debut, ip_fin)
-    resultats = multiping(adresses, count=1, timeout=1, privileged=False, concurrent_tasks=50)
-    actives = [r.address for r in resultats if r.is_alive]
-    echecs = [r.address for r in resultats if not r.is_alive]
-    return actives, echecs
-
-
 # Signatures de ports par catégorie. L'ordre sert de priorité en cas d'égalité (les catégories
 # les plus spécifiques d'abord, les plus génériques comme "serveur" ensuite).
 PORTS_SIGNATURES = {
@@ -108,13 +92,21 @@ def detecter_ports_ouverts(ip: str) -> list[int]:
     return [p for p, ouvert in zip(tous_ports, resultats) if ouvert]
 
 
-def detecter_categorie(ip: str):
-    """Retourne (categorie, niveau_confiance) en analysant les ports ouverts.
+# Ports qui signalent qu'on peut configurer l'équipement : CLI (SSH/Telnet) ou interface web
+PORTS_GESTION = {22, 23, 80, 443}
+
+
+def detecter_categorie_et_manageable(ip: str):
+    """Retourne (categorie, niveau_confiance, manageable) en un seul scan de ports.
     Confiance : 1.0 si au moins 2 ports de la signature sont ouverts, 0.5 s'il n'y en a qu'un.
-    C'est une estimation : l'administrateur peut corriger le type ensuite."""
+    manageable : True si un port de gestion (22/23/80/443) est ouvert, c'est-à-dire si l'équipement
+    a un CLI ou une interface web pour être configuré. C'est une estimation : l'administrateur peut
+    corriger le type ensuite, mais "manageable" n'est pas modifiable à la main (recalculé au besoin)."""
     ports_ouverts = detecter_ports_ouverts(ip)
     if not ports_ouverts:
-        return None, 0.0
+        return None, 0.0, False
+
+    manageable = bool(set(ports_ouverts) & PORTS_GESTION)
 
     meilleure_categorie = None
     meilleur_score = 0.0
@@ -126,18 +118,10 @@ def detecter_categorie(ip: str):
                 meilleur_score = score
                 meilleure_categorie = categorie
 
-    return meilleure_categorie, round(meilleur_score, 2)
+    return meilleure_categorie, round(meilleur_score, 2), manageable
 
 
-def analyser_hotes(adresses: list[str]) -> dict:
-    """Pour chaque IP qui répond, retourne {ip: (mac, categorie, confiance)}. Analyse en parallèle."""
-    if not adresses:
-        return {}
-
-    def analyser(ip):
-        mac = recuperer_mac(ip)
-        categorie, confiance = detecter_categorie(ip)
-        return ip, (mac, categorie, confiance)
-
-    with ThreadPoolExecutor(max_workers=10) as pool:
-        return dict(pool.map(analyser, adresses))
+def detecter_categorie(ip: str):
+    """Conservé pour compatibilité : comme detecter_categorie_et_manageable, sans le manageable."""
+    categorie, confiance, _ = detecter_categorie_et_manageable(ip)
+    return categorie, confiance

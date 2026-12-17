@@ -2,18 +2,34 @@ import { useEffect, useState, useRef } from "react";
 import { MapContainer, TileLayer, LayersControl, ZoomControl, Marker, Popup, Polyline, Circle, useMapEvents, useMap } from "react-leaflet";
 import L from "leaflet";
 import api from "../services/api";
-import html2canvas from "html2canvas";
 import LegendeLiaisons from "../components/LegendeLiaisons";
+import NiveauxZoom from "../components/NiveauxZoom";
+import { NIVEAUX_ZOOM } from "../utils/niveauxZoom";
+import { estHorsService, etatEquipement, ETATS_EQUIPEMENT, MODES_SUPERVISION, modeParDefaut } from "../utils/statutEquipement";
+import ScanSnmp from "../components/ScanSnmp";
+import { Icone } from "../components/Icones";
+import "./networkmap.css";
+
+// Fiches et bulles : la carte se décale pour qu'elles ne s'ouvrent jamais sous la barre d'outils (à gauche) ni la recherche (en haut)
+L.Popup.prototype.options.autoPanPaddingTopLeft = L.point(80, 70);
 import TraitLiaisonCarte from "../components/TraitLiaisonCarte";
 import { TYPES_LIAISON, libelleLiaison, categorieLiaison, LIBELLE_CATEGORIE } from "../utils/liaisonTypes";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { memePays } from "../utils/pays";
+import { analyserCoordonnees, geocoderAdresse, geocoderInverse } from "../utils/geocodage";
+import FormulaireSite from "../components/FormulaireSite";
+import { descriptionServeur, libelleProbleme, trierProblemesEnTete } from "../utils/alertes";
+import MemoireFondCarte from "../components/MemoireFondCarte";
+import { lireFondCarte } from "../utils/fondCarte";
+
+const CLE_FOND = "zn-fond-carte-pays";
 const SEUIL_ZOOM_EQUIPEMENT = 15;
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL || ""; // vide = même origine (nginx relaie /uploads)
 
 function SelecteurPosition({ onSelect }) {
   useMapEvents({
-    click() {
-      onSelect();
+    click(e) {
+      onSelect(e.latlng);
     },
   });
   return null;
@@ -28,11 +44,13 @@ function TraqueurZoom({ onZoomChange }) {
   return null;
 }
 
-// Recentre la carte (animation) quand "cible" change : { lat, lng, zoom }
+// Recentre la carte (animation) quand "cible" change : { lat, lng, zoom } ou { bounds: [[lat, lng], …] }
 function ControleurVue({ cible }) {
   const map = useMap();
   useEffect(() => {
-    if (cible) {
+    if (cible?.bounds) {
+      map.flyToBounds(cible.bounds, { paddingTopLeft: [260, 130], paddingBottomRight: [80, 80], maxZoom: 15, duration: 1.2 });
+    } else if (cible) {
       map.flyTo([cible.lat, cible.lng], cible.zoom || 17, { duration: 1.2 });
     }
   }, [cible, map]);
@@ -251,7 +269,7 @@ function categorieType(libelle) {
   if (t.includes("switch") || t.includes("commutateur")) return "switch";
   if (t.includes("serveur") || t.includes("server")) return "serveur";
   if (t.includes("pc") || t.includes("ordinateur") || t.includes("poste")) return "pc";
-  if (t.includes("pare-feu") || t.includes("parefeu") || t.includes("firewall")) return "parefeu";
+  if (/pare[\s-]*feu/.test(t) || t.includes("firewall")) return "parefeu"; // « Pare-feu », « Pare feu », « Parefeu »
   return "defaut";
 }
 // Icônes PNG (dossier frontend/public/icons/) associées à chaque catégorie détectée par categorieType()
@@ -280,9 +298,9 @@ const ICONES_PAR_CATEGORIE = {
   defaut: "/icons/type_inconnu.png",
 };
 
-function creerIconeEquipement(statut, alertesEq, typeLibelle, iconePersonnalisee) {
+function creerIconeEquipement(etat, alertesEq, typeLibelle, iconePersonnalisee, manageable) {
   const aUneAlerte = alertesEq.length > 0;
-  const couleurFond = statut === "disponible" ? "#2ecc71" : "#e74c3c";
+  const couleurFond = ETATS_EQUIPEMENT[etat].couleur;
   const info = aUneAlerte ? graviteInfo(alertesEq) : null;
   const couleurOnde = info ? info.couleur : couleurFond;
   const epaisseurHalo = info ? 2 + info.score * 2 : 2;
@@ -299,6 +317,15 @@ function creerIconeEquipement(statut, alertesEq, typeLibelle, iconePersonnalisee
     urlIcone = ICONES_PAR_CATEGORIE[categorie] || ICONES_PAR_CATEGORIE.defaut;
   }
   const contenuPictogramme = `<img src="${urlIcone}" style="width:16px; height:16px; object-fit:contain; border-radius:3px;" />`;
+
+  // Cadenas ouvert : équipement disponible, sans CLI ni interface web trouvés (non manageable)
+  const cadenasNonManageable = manageable === false
+    ? `<div title="Aucune interface de configuration trouvée (CLI ou web)" style="
+        position:absolute; top:-4px; right:-4px; width:12px; height:12px;
+        background:#f39c12; border-radius:50%; border:1.5px solid white;
+        display:flex; align-items:center; justify-content:center; font-size:8px; line-height:1;
+      ">🔓</div>`
+    : "";
 
   return L.divIcon({
     className: "",
@@ -318,6 +345,7 @@ function creerIconeEquipement(statut, alertesEq, typeLibelle, iconePersonnalisee
       ">
         ${contenuPictogramme}
       </div>
+      ${cadenasNonManageable}
     </div>`,
     iconSize: [22, 22],
     iconAnchor: [11, 11],
@@ -326,9 +354,10 @@ function creerIconeEquipement(statut, alertesEq, typeLibelle, iconePersonnalisee
 
 // Marqueur de site : divIcon en HTML/CSS (aucune image), pour éviter l'icône par défaut de Leaflet
 // dont les fichiers PNG ne sont pas retrouvés une fois l'application compilée.
-function creerIconeSite(alertesSite) {
-  const aUneAlerte = alertesSite.length > 0;
-  const info = aUneAlerte ? graviteInfo(alertesSite) : null;
+function creerIconeSite(alertesSite, aEquipementHS = false) {
+  const aUneAlerte = alertesSite.length > 0 || aEquipementHS;
+  // Sans alerte Zabbix, un équipement indisponible suffit à marquer le site en rouge
+  const info = alertesSite.length > 0 ? graviteInfo(alertesSite) : aEquipementHS ? { couleur: "#e74c3c", score: 2 } : null;
   const couleur = info ? info.couleur : "#2980b9";
   const anneauPulsation = aUneAlerte
     ? `<div class="anneau-pulsation" style="border-color:${info.couleur}; border-width:${2 + info.score * 2}px; width:22px; height:22px; margin-top:-11px; margin-left:-11px;"></div>`
@@ -352,6 +381,20 @@ function creerIconeSite(alertesSite) {
     </div>`,
     iconSize: [22, 22],
     iconAnchor: [11, 22],
+  });
+}
+
+// Marqueur rouge « site à problème » (forme différente du marqueur normal), utilisé avec le filtre « Sites à problème »
+function creerIconeSiteProbleme(alertesSite) {
+  const info = alertesSite.length > 0 ? graviteInfo(alertesSite) : { couleur: "#e74c3c", score: 3 };
+  return L.divIcon({
+    className: "",
+    html: `<div style="position:relative; width:30px; height:30px;">
+      <div class="anneau-pulsation" style="border-color:${info.couleur}; border-width:${2 + info.score * 2}px; width:30px; height:30px; margin-top:-15px; margin-left:-15px;"></div>
+      <div style="position:relative; width:30px; height:30px; background:#c0392b; border:3px solid white; border-radius:6px; box-shadow:0 0 6px rgba(0,0,0,0.7); color:white; font-weight:bold; font-size:18px; line-height:24px; text-align:center;">!</div>
+    </div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
   });
 }
 
@@ -397,20 +440,15 @@ function calculerPositionsEquipements(sites, equipements) {
   return positions;
 }
 
-async function geocoderAdresse(quartier, ville, pays) {
-  const requete = [quartier, ville, pays].filter(Boolean).join(", ");
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(requete)}`;
-  const res = await fetch(url);
-  const data = await res.json();
-  if (!data || data.length === 0) {
-    throw new Error("Adresse introuvable");
-  }
-  return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-}
-
 function NetworkMap() {
+  const [fond] = useState(() => lireFondCarte(CLE_FOND, "Plan (rues, quartiers, commerces)"));
   const navigate = useNavigate();
+  const { pays: paysUrl } = useParams(); // présent quand on arrive depuis le globe (/carte/:pays)
+  const [searchParams] = useSearchParams();
+  const siteUrl = searchParams.get("site"); // site à centrer (bouton « Position » du globe)
+  const siteCentre = useRef(false);
   const [sites, setSites] = useState([]);
+  const [tousLesSites, setTousLesSites] = useState([]); // y compris hors du pays affiché (bout distant des liaisons)
   const [equipements, setEquipements] = useState([]);
   const [types, setTypes] = useState([]);
   const [liaisons, setLiaisons] = useState([]);
@@ -419,7 +457,8 @@ function NetworkMap() {
   const [zoomActuel, setZoomActuel] = useState(12);
 
   const [afficherFormulaireSite, setAfficherFormulaireSite] = useState(false);
-  const [formSite, setFormSite] = useState({ nom: "", pays: "", ville: "", quartier: "" });
+  const [positionNouveauSite, setPositionNouveauSite] = useState(null); // point cliqué pendant la création d'un site
+  const [pointPropose, setPointPropose] = useState(null); // clic sur la carte : bulle « Créer un site ici »
 
   const [afficherFormulaireEquipement, setAfficherFormulaireEquipement] = useState(false);
   const [siteSelectionne, setSiteSelectionne] = useState(null);
@@ -429,6 +468,8 @@ function NetworkMap() {
   adresse_ip: "",
   adresse_mac: "",
   type_id: "",
+  mode_supervision: "alerte",
+  nom_hote: "",
 });
 
   const [afficherHistorique, setAfficherHistorique] = useState(false);
@@ -437,7 +478,7 @@ function NetworkMap() {
 
   const [afficherModifSite, setAfficherModifSite] = useState(false);
   const [siteEnModification, setSiteEnModification] = useState(null);
-  const [formModifSite, setFormModifSite] = useState({ nom: "", pays: "", ville: "", quartier: "" });
+  const [formModifSite, setFormModifSite] = useState({ nom: "", pays: "", ville: "", quartier: "", rue: "", repere: "" });
 
   const [afficherModifEquipement, setAfficherModifEquipement] = useState(false);
   const [equipementEnModification, setEquipementEnModification] = useState(null);
@@ -448,12 +489,13 @@ function NetworkMap() {
 const [filtreType, setFiltreType] = useState("");
 const [filtreSite, setFiltreSite] = useState("");
 const [filtreStatut, setFiltreStatut] = useState("");
+const [filtreManageable, setFiltreManageable] = useState("");
+const [filtreStatutSite, setFiltreStatutSite] = useState(""); // "" | probleme | relies | isoles
+const [filtreVille, setFiltreVille] = useState("");
+const [etatSites, setEtatSites] = useState({});
   const [resultatPing, setResultatPing] = useState({});
 const [pingEnCours, setPingEnCours] = useState(null);
 const [afficherFormulaireScan, setAfficherFormulaireScan] = useState(false);
-const [formScan, setFormScan] = useState({ site_id: "", ip_debut: "", ip_fin: "" });
-const [resultatScan, setResultatScan] = useState(null);
-const [scanEnCours, setScanEnCours] = useState(false);
   const [afficherFormulaireLiaison, setAfficherFormulaireLiaison] = useState(false);
   const [formLiaison, setFormLiaison] = useState({
     equipement_source_id: "",
@@ -475,6 +517,7 @@ const [scanEnCours, setScanEnCours] = useState(false);
    const [messageRecherche, setMessageRecherche] = useState("");
    const [lieuRecherche, setLieuRecherche] = useState(null);
    const [cibleVue, setCibleVue] = useState(null);
+  const [carte, setCarte] = useState(null); // instance Leaflet, pour la barre de niveaux de zoom
    const [messageCopie, setMessageCopie] = useState("");
    const [lieuxChargement, setLieuxChargement] = useState(false);
    const [hauteurCarte, setHauteurCarte] = useState(null);
@@ -484,16 +527,27 @@ const [scanEnCours, setScanEnCours] = useState(false);
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };
 
+  // Rôle de l'utilisateur : seul l'administrateur peut supprimer un site
+  const [utilisateur, setUtilisateur] = useState(null);
+  useEffect(() => {
+    api.get("/users/me", { headers }).then((r) => setUtilisateur(r.data)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const estAdmin = utilisateur?.role === "admin";
+
   const chargerDonnees = async () => {
     try {
-      const [sitesRes, equipementsRes, typesRes, liaisonsRes, alertesRes] = await Promise.all([
+      const [sitesRes, equipementsRes, typesRes, liaisonsRes, alertesRes, etatRes] = await Promise.all([
         api.get("/api/sites", { headers }),
         api.get("/api/equipements", { headers }),
         api.get("/api/type-equipements", { headers }),
         api.get("/api/liaisons/", { headers }),
         api.get("/api/alertes", { headers }),
+        api.get("/api/sites/etat", { headers }),
       ]);
-      setSites(sitesRes.data);
+      setEtatSites(Object.fromEntries(etatRes.data.map((e) => [e.site_id, e])));
+      setSites(paysUrl ? sitesRes.data.filter((s) => memePays(s.pays, paysUrl)) : sitesRes.data);
+      setTousLesSites(sitesRes.data);
       setEquipements(equipementsRes.data);
       setTypes(typesRes.data);
       setLiaisons(liaisonsRes.data);
@@ -552,6 +606,7 @@ const [scanEnCours, setScanEnCours] = useState(false);
       setFiltreType("");
       setFiltreSite("");
       setFiltreStatut("");
+      setFiltreManageable("");
       position = positionsEquipements[res.id] || null;
       cle = `eq-${res.id}`;
     }
@@ -571,6 +626,21 @@ const [scanEnCours, setScanEnCours] = useState(false);
   // Recherche locale (sites/équipements) instantanée + recherche de lieux (Nominatim) après une pause de frappe
   useEffect(() => {
     const requete = requeteRecherche.trim();
+    const coord = analyserCoordonnees(requete);
+    if (coord) {
+      // Recherche par coordonnées GPS : on propose directement le point (adresse retrouvée si possible)
+      setResultatsRecherche([{ nom: `📍 Coordonnées GPS : ${coord.lat}, ${coord.lng}`, lat: coord.lat, lng: coord.lng }]);
+      setLieuxChargement(false);
+      let annuleGps = false;
+      geocoderInverse(coord.lat, coord.lng)
+        .then((l) => {
+          if (!annuleGps) setResultatsRecherche([{ nom: `📍 ${coord.lat}, ${coord.lng} : ${[l.quartier, l.ville, l.pays].filter(Boolean).join(", ")}`, lat: coord.lat, lng: coord.lng }]);
+        })
+        .catch(() => {});
+      return () => {
+        annuleGps = true;
+      };
+    }
     const ressembleIpOuMac = /^[0-9a-f:.\-]+$/i.test(requete) && /\d/.test(requete);
     if (requete.length < 3 || ressembleIpOuMac) {
       setResultatsRecherche([]);
@@ -626,16 +696,67 @@ const [scanEnCours, setScanEnCours] = useState(false);
     setTimeout(() => setMessageCopie(""), 2500);
   };
 
+  useEffect(() => {
+    if (!siteUrl || siteCentre.current || sites.length === 0) return;
+    const cible = sites.find((x) => String(x.id) === siteUrl);
+    if (!cible || !cible.latitude || !cible.longitude) return;
+    siteCentre.current = true;
+    setCibleVue({ lat: cible.latitude, lng: cible.longitude, zoom: 16 });
+    setTimeout(() => refsMarqueurs.current[`site-${cible.id}`]?.openPopup(), 1200);
+  }, [sites, siteUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Arrivée par « Voir la carte du pays » (sans site précis) : cadrage sur tous les sites du pays
+  useEffect(() => {
+    if (!paysUrl || siteUrl || siteCentre.current || sites.length === 0) return;
+    const points = sites.filter((s) => s.latitude && s.longitude).map((s) => [s.latitude, s.longitude]);
+    if (points.length === 0) return;
+    siteCentre.current = true;
+    if (points.length === 1) setCibleVue({ lat: points[0][0], lng: points[0][1], zoom: 14 });
+    else setCibleVue({ bounds: points });
+  }, [sites, paysUrl, siteUrl]);
+
   const alertesActives = alertes.filter((a) => !a.resolue);
 
   const alertesDuSite = (siteId) => alertesActives.filter((a) => a.site_id === siteId);
+
+  // Fiche d'intervention (PDF) d'un site
+  // jsPDF et qrcode ne sont chargés qu'au premier usage (ils alourdiraient sinon toute l'application)
+  const ficheIntervention = () => import("../utils/ficheIntervention");
+  const telechargerFiche = async (site) => {
+    setMessageCopie("Préparation de la fiche d'intervention…");
+    try {
+      const { genererFicheIntervention } = await ficheIntervention();
+      const { carteIncluse } = await genererFicheIntervention(site);
+      setMessageCopie(carteIncluse ? "Fiche d'intervention téléchargée ✔" : "Fiche téléchargée ✔ (sans carte : fond de carte inaccessible)");
+    } catch {
+      setMessageCopie("La fiche n'a pas pu être générée. Réessaie dans un instant.");
+    }
+    setTimeout(() => setMessageCopie(""), 3500);
+  };
+
   const alertesDeLEquipement = (equipementId) => alertesActives.filter((a) => a.equipement_id === equipementId);
 
   const positionsEquipements = calculerPositionsEquipements(sites, equipements);
+  // Barre de zoom : vise le pays affiché (tous ses sites placés), pas seulement le centre de l'écran
+  const cibleZoom = {
+    nom: paysUrl || "tous les sites",
+    points: sites.filter((s) => s.latitude != null && s.longitude != null).map((s) => [s.latitude, s.longitude]),
+  };
+  const villesDisponibles = [...new Set(sites.map((s) => s.ville).filter(Boolean))].sort();
+  const sitesAffiches = sites.filter((site) => {
+    const e = etatSites[site.id] || {};
+    if (filtreVille && site.ville !== filtreVille) return false;
+    if (filtreStatutSite === "probleme") return !!e.en_alerte;
+    if (filtreStatutSite === "relies") return !!e.relie;
+    if (filtreStatutSite === "isoles") return !e.relie;
+    return true;
+  });
   const equipementsFiltres = equipements.filter((eq) => {
   if (filtreType && eq.type_id !== parseInt(filtreType)) return false;
   if (filtreSite && eq.site_id !== parseInt(filtreSite)) return false;
-  if (filtreStatut && eq.statut !== filtreStatut) return false;
+  if (filtreStatut && etatEquipement(eq) !== filtreStatut) return false;
+  if (filtreManageable === "oui" && eq.manageable !== true) return false;
+  if (filtreManageable === "non" && eq.manageable !== false) return false;
   return true;
 });
 
@@ -668,29 +789,27 @@ const lancerPing = async (equipement) => {
     }
   };
 
-  const handleMapClick = () => {
+  // Clic sur la carte : déplace le point si le formulaire est ouvert, sinon propose de créer un site à cet endroit
+  const handleMapClick = (latlng) => {
+    const point = { lat: latlng.lat, lng: latlng.lng };
+    if (afficherFormulaireSite) setPositionNouveauSite(point);
+    else setPointPropose(point);
+  };
+
+  const creerSiteIci = () => {
+    setPositionNouveauSite(pointPropose);
+    setPointPropose(null);
     setAfficherFormulaireSite(true);
   };
 
-  const handleChangeSite = (e) => {
-    setFormSite({ ...formSite, [e.target.name]: e.target.value });
+  const ouvrirCreationSite = () => {
+    setPositionNouveauSite(null);
+    setAfficherFormulaireSite(true);
   };
 
-  const handleSubmitSite = async (e) => {
-    e.preventDefault();
-    try {
-      const position = await geocoderAdresse(formSite.quartier, formSite.ville, formSite.pays);
-      await api.post(
-        "/api/sites",
-        { ...formSite, latitude: position.lat, longitude: position.lng },
-        { headers }
-      );
-      setAfficherFormulaireSite(false);
-      setFormSite({ nom: "", pays: "", ville: "", quartier: "" });
-      chargerDonnees();
-    } catch (err) {
-      setErreur("Adresse introuvable — vérifie le quartier/ville/pays saisis.");
-    }
+  const fermerCreationSite = () => {
+    setAfficherFormulaireSite(false);
+    setPositionNouveauSite(null);
   };
 
   const ouvrirFormulaireEquipement = (site) => {
@@ -699,7 +818,10 @@ const lancerPing = async (equipement) => {
   };
 
   const handleChangeEquipement = (e) => {
-    setFormEquipement({ ...formEquipement, [e.target.name]: e.target.value });
+    const suite = { ...formEquipement, [e.target.name]: e.target.value };
+    // Le mode de supervision suit le type choisi (PC : suivi sans alerte)
+    if (e.target.name === "type_id") suite.mode_supervision = modeParDefaut(types.find((t) => String(t.id) === e.target.value)?.libelle);
+    setFormEquipement(suite);
   };
 
   const handleSubmitEquipement = async (e) => {
@@ -720,6 +842,7 @@ const lancerPing = async (equipement) => {
         "/api/equipements",
         {
           ...nettoyerEquipement(formEquipement),
+          snmp_communaute: (formEquipement.snmp_communaute || "").trim() || null,
           site_id: siteSelectionne.id,
           type_id: typeIdFinal ? parseInt(typeIdFinal) : null,
         },
@@ -727,7 +850,7 @@ const lancerPing = async (equipement) => {
       );
 
       setAfficherFormulaireEquipement(false);
-      setFormEquipement({ nom: "", adresse_ip: "", adresse_mac: "", type_id: "" });
+      setFormEquipement({ nom: "", adresse_ip: "", adresse_mac: "", type_id: "", mode_supervision: "alerte", nom_hote: "" });
       setNouveauType("");
       setSiteSelectionne(null);
       chargerDonnees();
@@ -757,9 +880,21 @@ const lancerPing = async (equipement) => {
     }
   };
 
+  const supprimerSite = async (site) => {
+    const nbEquipements = equipements.filter((eq) => eq.site_id === site.id).length;
+    const detail = nbEquipements ? `\n\nSes ${nbEquipements} équipement(s) et leurs liaisons seront aussi supprimés.` : "";
+    if (!window.confirm(`Supprimer définitivement le site "${site.nom}" ?${detail}`)) return;
+    try {
+      await api.delete(`/api/sites/${site.id}`, { headers });
+      chargerDonnees();
+    } catch (err) {
+      setErreur(err.response?.data?.detail || "Erreur lors de la suppression du site.");
+    }
+  };
+
   const ouvrirModifSite = (site) => {
     setSiteEnModification(site);
-    setFormModifSite({ nom: site.nom, pays: site.pays, ville: site.ville, quartier: site.quartier || "" });
+    setFormModifSite({ nom: site.nom, pays: site.pays, ville: site.ville, quartier: site.quartier || "", rue: site.rue || "", repere: site.repere || "" });
     setAfficherModifSite(true);
   };
 
@@ -770,7 +905,9 @@ const lancerPing = async (equipement) => {
   const handleSubmitModifSite = async (e) => {
     e.preventDefault();
     try {
-      const position = await geocoderAdresse(formModifSite.quartier, formModifSite.ville, formModifSite.pays);
+      const { quartier, ville, pays, rue } = formModifSite;
+      // rue inconnue d'OpenStreetMap : on retombe sur la position du quartier
+      const position = await geocoderAdresse(quartier, ville, pays, rue).catch(() => (rue ? geocoderAdresse(quartier, ville, pays) : Promise.reject()));
       await api.put(
         `/api/sites/${siteEnModification.id}`,
         { ...formModifSite, latitude: position.lat, longitude: position.lng },
@@ -780,7 +917,7 @@ const lancerPing = async (equipement) => {
       setSiteEnModification(null);
       chargerDonnees();
     } catch (err) {
-      setErreur("Adresse introuvable — vérifie le quartier/ville/pays saisis.");
+      setErreur("Adresse introuvable : vérifie le quartier/ville/pays saisis.");
     }
   };
 
@@ -793,6 +930,10 @@ const lancerPing = async (equipement) => {
       type_id: equipement.type_id || "",
       priorite: equipement.priorite || "normale",
       portee_wifi_metres: equipement.portee_wifi_metres || "",
+      mode_supervision: equipement.mode_supervision || "alerte",
+      nom_hote: equipement.nom_hote || "",
+      source_arp: !!equipement.source_arp,
+      snmp_communaute: "",
     });
     setAfficherModifEquipement(true);
   };
@@ -806,7 +947,14 @@ const lancerPing = async (equipement) => {
     try {
       await api.put(
         `/api/equipements/${equipementEnModification.id}`,
-        { ...nettoyerEquipement(formModifEquipement), type_id: formModifEquipement.type_id ? parseInt(formModifEquipement.type_id) : null },
+        {
+          ...nettoyerEquipement(formModifEquipement),
+          type_id: formModifEquipement.type_id ? parseInt(formModifEquipement.type_id) : null,
+          // communauté SNMP : nouvelle valeur, "" pour retirer la source ARP, null pour garder l'actuelle
+          snmp_communaute: formModifEquipement.source_arp
+            ? (formModifEquipement.snmp_communaute || "").trim() || null
+            : equipementEnModification.source_arp ? "" : null,
+        },
         { headers }
       );
       setAfficherModifEquipement(false);
@@ -820,36 +968,6 @@ const lancerPing = async (equipement) => {
   const handleChangeLiaison = (e) => {
     setFormLiaison({ ...formLiaison, [e.target.name]: e.target.value });
   };
-const handleChangeScan = (e) => {
-  setFormScan({ ...formScan, [e.target.name]: e.target.value });
-};
-
-const handleSubmitScan = async (e) => {
-  e.preventDefault();
-  setScanEnCours(true);
-  setResultatScan(null);
-  try {
-    const res = await api.post(
-      "/api/equipements/scan",
-      {
-        site_id: parseInt(formScan.site_id),
-        ip_debut: formScan.ip_debut,
-        ip_fin: formScan.ip_fin || null,
-      },
-      { headers }
-    );
-    setResultatScan(res.data);
-    chargerDonnees();
-    const siteScanne = sites.find((s) => s.id === parseInt(formScan.site_id));
-    if (siteScanne && siteScanne.latitude && siteScanne.longitude) {
-      setCibleVue({ lat: siteScanne.latitude, lng: siteScanne.longitude, zoom: 16 });
-    }
-  } catch (err) {
-    setErreur("Erreur lors du scan de la plage IP.");
-  } finally {
-    setScanEnCours(false);
-  }
-};
   const handleSubmitLiaison = async (e) => {
     e.preventDefault();
     try {
@@ -885,16 +1003,7 @@ const handleSubmitScan = async (e) => {
       setErreur("Erreur lors de la suppression de la liaison.");
     }
   };
-  
-  const exporterCartePNG = () => {
-  if (!mapWrapperRef.current) return;
-  html2canvas(mapWrapperRef.current, { useCORS: true }).then((canvas) => {
-    const lien = document.createElement("a");
-    lien.download = `carte-reseau-${new Date().toISOString().slice(0, 10)}.png`;
-    lien.href = canvas.toDataURL("image/png");
-    lien.click();
-  });
-};
+
   const resultatsInternes = rechercherLocal(requeteRecherche, sites, equipements);
   const centreDefaut = [4.0511, 9.7679];
 
@@ -918,6 +1027,45 @@ const handleSubmitScan = async (e) => {
   filter: contrast(1.1) saturate(1.2) brightness(1.02);
 }
       `}</style>
+      {/* Barre d'outils : colonne d'icônes compacte (nom au survol) pour laisser la carte visible */}
+      <nav className="nm-outils" aria-label="Outils de la carte">
+        {paysUrl && (
+          <button className="nm-outil" data-libelle="Retour à la carte du monde" aria-label="Retour à la carte du monde" onClick={() => navigate("/carte")}>
+            <Icone nom="monde" taille={20} />
+          </button>
+        )}
+        <button className="nm-outil" data-libelle="Topologie générale" aria-label="Topologie générale" onClick={() => navigate("/topologie?general=1")}>
+          <Icone nom="topologie" taille={20} />
+        </button>
+        <span className="nm-outils-sep" />
+        <button
+          className={`nm-outil vert${afficherFormulaireSite ? " actif" : ""}`}
+          data-libelle={afficherFormulaireSite ? "Annuler le nouveau site" : "Nouveau site"}
+          aria-label={afficherFormulaireSite ? "Annuler le nouveau site" : "Nouveau site"}
+          onClick={afficherFormulaireSite ? fermerCreationSite : ouvrirCreationSite}
+        >
+          <Icone nom={afficherFormulaireSite ? "fermer" : "ajoutLieu"} taille={20} />
+        </button>
+        <button className={`nm-outil${afficherFormulaireLiaison ? " actif" : ""}`} data-libelle="Nouvelle liaison" aria-label="Nouvelle liaison" onClick={() => setAfficherFormulaireLiaison(true)}>
+          <Icone nom="lien" taille={20} />
+        </button>
+        <button className={`nm-outil${afficherFormulaireScan ? " actif" : ""}`} data-libelle="Scanner un équipement (SNMP)" aria-label="Scanner un équipement (SNMP)" onClick={() => setAfficherFormulaireScan(true)}>
+          <Icone nom="radar" taille={20} />
+        </button>
+        <button className={`nm-outil${afficherFiltres ? " actif" : ""}`} data-libelle="Filtres" aria-label="Filtres" onClick={() => setAfficherFiltres(true)}>
+          <Icone nom="filtre" taille={20} />
+        </button>
+        <span className="nm-outils-sep" />
+        <button
+          className={`nm-outil${pleinEcran ? " actif" : ""}`}
+          data-libelle={pleinEcran ? "Quitter le plein écran" : "Plein écran"}
+          aria-label={pleinEcran ? "Quitter le plein écran" : "Plein écran"}
+          onClick={basculerPleinEcran}
+        >
+          <Icone nom={pleinEcran ? "reduire" : "agrandir"} taille={20} />
+        </button>
+      </nav>
+
       {erreur && (
         <p
           onClick={() => setErreur("")}
@@ -927,117 +1075,6 @@ const handleSubmitScan = async (e) => {
           {erreur}
         </p>
       )}
-
-      <button
-        onClick={() => setAfficherFormulaireLiaison(true)}
-        style={{
-          position: "absolute",
-          top: 10,
-          left: 20,
-          zIndex: 1000,
-          background: "#2c3e50",
-          color: "white",
-          border: "none",
-          borderRadius: "20px",
-          padding: "8px 16px",
-          fontWeight: "bold",
-          boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-        }}
-      >
-        🔗 Nouvelle liaison
-      </button>
-            <button
-        onClick={() => setAfficherFormulaireScan(true)}
-        style={{
-          position: "absolute",
-          top: 60,
-          left: 20,
-          zIndex: 1000,
-          background: "#16a085",
-          color: "white",
-          border: "none",
-          borderRadius: "20px",
-          padding: "8px 16px",
-          fontWeight: "bold",
-          boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-        }}
-      >
-        📡 Scanner une plage IP
-      </button>
-      <button
-      
-  onClick={() => setAfficherFiltres(true)}
-  style={{
-    position: "absolute",
-    top: 110,
-    left: 20,
-    zIndex: 1000,
-    background: "#8e44ad",
-    color: "white",
-    border: "none",
-    borderRadius: "20px",
-    padding: "8px 16px",
-    fontWeight: "bold",
-    boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-  }}
->
-  🔍 Filtres
-</button>
-      
-      <button
-  onClick={exporterCartePNG}
-  style={{
-    position: "absolute",
-    top: 160,
-    left: 20,
-    zIndex: 1000,
-    background: "#2980b9",
-    color: "white",
-    border: "none",
-    borderRadius: "20px",
-    padding: "8px 16px",
-    fontWeight: "bold",
-    boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-  }}
->
-  📷 Exporter en PNG
-</button>
-      <button
-        onClick={basculerPleinEcran}
-        style={{
-          position: "absolute",
-          top: 210,
-          left: 20,
-          zIndex: 1000,
-          background: "#34495e",
-          color: "white",
-          border: "none",
-          borderRadius: "20px",
-          padding: "8px 16px",
-          fontWeight: "bold",
-          boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-        }}
-      >
-        {pleinEcran ? "🡼 Quitter le plein écran" : "⛶ Plein écran"}
-      </button>
-      <button
-        onClick={() => navigate("/topologie")}
-        style={{
-          position: "absolute",
-          top: 260,
-          left: 20,
-          zIndex: 1000,
-          background: "#8e44ad",
-          color: "white",
-          border: "none",
-          borderRadius: "20px",
-          padding: "8px 16px",
-          fontWeight: "bold",
-          boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-        }}
-      >
-        🕸️ Topologie
-      </button>
       {alertesActives.length > 0 && (
         <button
           onClick={() => setAfficherAlertes(true)}
@@ -1069,14 +1106,14 @@ const handleSubmitScan = async (e) => {
               const equipement = equipements.find((e) => e.id === a.equipement_id);
               return (
                 <li key={a.id} style={{ marginBottom: "10px", borderLeft: "3px solid #e74c3c", paddingLeft: "8px" }}>
-                  <strong>{a.gravite}</strong> — {a.message}
+                  <strong>{a.gravite}</strong> : {a.message}
                   <br />
                   <span style={{ color: "#777" }}>
                     {equipement ? `Équipement : ${equipement.nom}` : site ? `Site : ${site.nom}` : ""}
                   </span>
                   <br />
                   <span style={{ fontSize: "12px", color: "#888" }}>
-                    Serveur : {a.serveur_zabbix_nom || "Inconnu"}
+                    {descriptionServeur(a)}
                   </span>
                   <br />
                   <span style={{ color: "#777" }}>{new Date(a.date_creation).toLocaleString()}</span>
@@ -1092,86 +1129,69 @@ const handleSubmitScan = async (e) => {
         </div>
       )}
       {afficherFiltres && (
-  <div style={panneauStyle}>
-    <h3>Filtres</h3>
-    <select value={filtreType} onChange={(e) => setFiltreType(e.target.value)} style={inputStyle}>
-      <option value="">-- Tous les types --</option>
-      {types.map((t) => (
-        <option key={t.id} value={t.id}>{t.libelle}</option>
-      ))}
-    </select>
-    <select value={filtreSite} onChange={(e) => setFiltreSite(e.target.value)} style={inputStyle}>
-      <option value="">-- Tous les sites --</option>
-      {sites.map((s) => (
-        <option key={s.id} value={s.id}>{s.nom}</option>
-      ))}
-    </select>
-    <select value={filtreStatut} onChange={(e) => setFiltreStatut(e.target.value)} style={inputStyle}>
-      <option value="">-- Tous les statuts --</option>
-      <option value="disponible">Disponible</option>
-      <option value="indisponible">Indisponible</option>
-    </select>
-        <label style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "8px", fontSize: "13px" }}>
-      <input
-        type="checkbox"
-        checked={afficherUniquementSites}
-        onChange={(e) => setAfficherUniquementSites(e.target.checked)}
-      />
-      Afficher uniquement les sites (masquer les équipements)
-    </label>
-        <label style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "8px", fontSize: "13px" }}>
-      <input
-        type="checkbox"
-        checked={afficherCouvertureWifi}
-        onChange={(e) => setAfficherCouvertureWifi(e.target.checked)}
-      />
-      Afficher la couverture Wi-Fi
-    </label>
-    <p style={{ fontSize: "12px", color: "#888" }}>
-      {equipementsFiltres.length} équipement(s) affiché(s) sur {equipements.length}
-    </p>
-    <button
-      onClick={() => { setFiltreType(""); setFiltreSite(""); setFiltreStatut(""); }}
-      style={boutonStyle}
-    >
-      Réinitialiser
-    </button>
-    <button onClick={() => setAfficherFiltres(false)} style={boutonStyle}>Fermer</button>
-  </div>
-)}
-      {afficherFormulaireScan && (
-        <div style={panneauStyle}>
-          <h3>Scanner une plage IP</h3>
-          <p style={{ fontSize: "12px", color: "#555" }}>
-            Si "IP fin" est vide, le scan couvre tout le /24 (1 à 254) à partir du préfixe de "IP début".
-          </p>
-          <form onSubmit={handleSubmitScan}>
-            <select name="site_id" value={formScan.site_id} onChange={handleChangeScan} required style={inputStyle}>
-              <option value="">-- Site --</option>
-              {sites.map((s) => (
-                <option key={s.id} value={s.id}>{s.nom}</option>
-              ))}
-            </select>
-            <input name="ip_debut" placeholder="IP début (ex: 192.168.8.1)" value={formScan.ip_debut} onChange={handleChangeScan} required style={inputStyle} />
-            <input name="ip_fin" placeholder="IP fin (optionnel)" value={formScan.ip_fin} onChange={handleChangeScan} style={inputStyle} />
-            <button type="submit" style={boutonStyle} disabled={scanEnCours}>
-              {scanEnCours ? "Scan en cours..." : "Lancer le scan"}
+        <div style={{ ...panneauStyle, width: 340, maxHeight: "calc(100% - 40px)", display: "flex", flexDirection: "column", padding: 18 }} className="nm-filtres">
+          <div className="nm-filtres-entete">
+            <h3>Filtres</h3>
+            <button className="nm-fermer" onClick={() => setAfficherFiltres(false)} title="Fermer">
+              <Icone nom="fermer" taille={18} />
             </button>
-            <button type="button" onClick={() => { setAfficherFormulaireScan(false); setResultatScan(null); }} style={boutonStyle}>
-              Fermer
-            </button>
-          </form>
-          {resultatScan && (
-            <div style={{ marginTop: "10px", fontSize: "13px" }}>
-              <p><strong>{resultatScan.adresses_trouvees.length}</strong> adresse(s) répondent au ping.</p>
-              <p><strong>{resultatScan.equipements_crees.length}</strong> nouvel(aux) équipement(s) créé(s).</p>
-              {resultatScan.types_detectes !== undefined && (
-                <p><strong>{resultatScan.types_detectes}</strong> type(s) détecté(s) automatiquement.</p>
-              )}
-              <p style={{ color: "#888" }}>{resultatScan.adresses_echec.length} adresse(s) sans réponse.</p>
-            </div>
-          )}
+          </div>
+          <select value={filtreVille} onChange={(e) => setFiltreVille(e.target.value)}>
+            <option value="">Toutes les villes</option>
+            {villesDisponibles.map((v) => (
+              <option key={v} value={v}>{v}</option>
+            ))}
+          </select>
+          <select value={filtreStatutSite} onChange={(e) => setFiltreStatutSite(e.target.value)}>
+            <option value="">Tous les sites</option>
+            <option value="probleme">Sites à problème</option>
+            <option value="relies">Sites reliés entre eux</option>
+            <option value="isoles">Sites non connectés</option>
+          </select>
+          <div className="nm-filtres-titre">
+            <span>{sitesAffiches.length} site(s) sur {sites.length}</span>
+            {(filtreVille || filtreStatutSite) && (
+              <button onClick={() => { setFiltreVille(""); setFiltreStatutSite(""); }}>Réinitialiser</button>
+            )}
+          </div>
+
+          {/* Sites retenus : à problème en rouge et en tête ; Position zoome sur le site et ouvre sa fiche */}
+          <div className="nm-liste-sites">
+            {sitesAffiches.length === 0 && <p className="nm-vide">Aucun site ne correspond à ces filtres.</p>}
+            {trierProblemesEnTete(sitesAffiches, etatSites).map((site) => {
+              const e = etatSites[site.id] || {};
+              return (
+                <div key={site.id} className={`nm-site${e.en_alerte ? " alerte" : ""}`}>
+                  <div className="nm-site-nom">{site.nom}</div>
+                  {e.en_alerte && <span className="nm-site-badge">{libelleProbleme(e)}</span>}
+                  <div className="nm-site-lieu">{[site.rue, site.quartier, site.ville].filter(Boolean).join(" · ")}</div>
+                  <div className="nm-site-actions">
+                    <button
+                      className="principal"
+                      disabled={site.latitude == null || site.longitude == null}
+                      title={site.latitude == null ? "Ce site n'a pas de coordonnées" : "Zoomer sur le site et ouvrir sa fiche"}
+                      onClick={() => {
+                        setCibleVue({ lat: site.latitude, lng: site.longitude, zoom: 17 });
+                        setTimeout(() => refsMarqueurs.current[`site-${site.id}`]?.openPopup(), 1300);
+                      }}
+                    >
+                      <Icone nom="localisation" taille={14} /> Position
+                    </button>
+                    <button onClick={() => navigate(`/topologie?site=${site.id}`)}>
+                      <Icone nom="topologie" taille={14} /> Topologie
+                    </button>
+                    <button onClick={() => telechargerFiche(site)} title="Fiche d'intervention (PDF)">
+                      <Icone nom="journal" taille={14} /> Fiche
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
+      )}
+      {afficherFormulaireScan && (
+        <ScanSnmp sites={sites} siteParDefaut={siteSelectionne?.id} onFermer={() => setAfficherFormulaireScan(false)} onEnregistre={() => chargerDonnees()} />
       )}
       {afficherFormulaireLiaison && (
         <div style={{ ...panneauStyle, maxHeight: "85vh", overflowY: "auto" }}>
@@ -1181,29 +1201,29 @@ const handleSubmitScan = async (e) => {
           </p>
           <form onSubmit={handleSubmitLiaison}>
             <select name="equipement_source_id" value={formLiaison.equipement_source_id} onChange={handleChangeLiaison} required style={inputStyle}>
-              <option value="">-- Équipement source --</option>
+              <option value="">Équipement source…</option>
               {equipements.map((eq) => {
-                const site = sites.find((s) => s.id === eq.site_id);
+                const site = tousLesSites.find((s) => s.id === eq.site_id);
                 return (
                   <option key={eq.id} value={eq.id}>
-                    {eq.nom} ({site?.nom})
+                    {eq.nom} ({site ? (paysUrl && !memePays(site.pays, paysUrl) ? `${site.nom}, ${site.pays}` : site.nom) : "sans site"})
                   </option>
                 );
               })}
             </select>
             <select name="equipement_destination_id" value={formLiaison.equipement_destination_id} onChange={handleChangeLiaison} required style={inputStyle}>
-              <option value="">-- Équipement destination --</option>
+              <option value="">Équipement destination…</option>
               {equipements.map((eq) => {
-                const site = sites.find((s) => s.id === eq.site_id);
+                const site = tousLesSites.find((s) => s.id === eq.site_id);
                 return (
                   <option key={eq.id} value={eq.id}>
-                    {eq.nom} ({site?.nom})
+                    {eq.nom} ({site ? (paysUrl && !memePays(site.pays, paysUrl) ? `${site.nom}, ${site.pays}` : site.nom) : "sans site"})
                   </option>
                 );
               })}
             </select>
             <select name="type_liaison" value={formLiaison.type_liaison} onChange={handleChangeLiaison} required style={inputStyle}>
-              <option value="">-- Type de connexion --</option>
+              <option value="">Type de connexion…</option>
               {["filaire", "sans_fil"].map((cat) => (
                 <optgroup key={cat} label={LIBELLE_CATEGORIE[cat]}>
                   {Object.entries(TYPES_LIAISON)
@@ -1218,8 +1238,8 @@ const handleSubmitScan = async (e) => {
             </select>
             <input name="interface_source" placeholder="Interface source (ex: e0/0)" value={formLiaison.interface_source} onChange={handleChangeLiaison} style={inputStyle} />
             <input name="interface_destination" placeholder="Interface destination (ex: e0/1)" value={formLiaison.interface_destination} onChange={handleChangeLiaison} style={inputStyle} />
-            <input name="debit" placeholder="Débit (ex: 1 Gbit/s) — optionnel" value={formLiaison.debit} onChange={handleChangeLiaison} style={inputStyle} />
-            <input name="sous_reseau" placeholder="Sous-réseau (ex: 10.0.0.0/30) — optionnel" value={formLiaison.sous_reseau} onChange={handleChangeLiaison} style={inputStyle} />
+            <input name="debit" placeholder="Débit (ex: 1 Gbit/s), optionnel" value={formLiaison.debit} onChange={handleChangeLiaison} style={inputStyle} />
+            <input name="sous_reseau" placeholder="Sous-réseau (ex: 10.0.0.0/30), optionnel" value={formLiaison.sous_reseau} onChange={handleChangeLiaison} style={inputStyle} />
             <input name="description" placeholder="Description (optionnel)" value={formLiaison.description} onChange={handleChangeLiaison} style={inputStyle} />
             <button type="submit" style={boutonStyle}>Créer la liaison</button>
             <button type="button" onClick={() => setAfficherFormulaireLiaison(false)} style={boutonStyle}>Annuler</button>
@@ -1228,19 +1248,16 @@ const handleSubmitScan = async (e) => {
       )}
 
       {afficherFormulaireSite && (
-        <div style={panneauStyle}>
-          <h3>Nouveau site</h3>
-          <p style={{ fontSize: "12px", color: "#555" }}>
-            La position est calculée automatiquement à partir du quartier/ville/pays.
-          </p>
-          <form onSubmit={handleSubmitSite}>
-            <input name="nom" placeholder="Nom du site" value={formSite.nom} onChange={handleChangeSite} required style={inputStyle} />
-            <input name="pays" placeholder="Pays" value={formSite.pays} onChange={handleChangeSite} required style={inputStyle} />
-            <input name="ville" placeholder="Ville" value={formSite.ville} onChange={handleChangeSite} required style={inputStyle} />
-            <input name="quartier" placeholder="Quartier (optionnel)" value={formSite.quartier} onChange={handleChangeSite} style={inputStyle} />
-            <button type="submit" style={boutonStyle}>Créer le site</button>
-            <button type="button" onClick={() => setAfficherFormulaireSite(false)} style={boutonStyle}>Annuler</button>
-          </form>
+        <div style={{ ...panneauStyle, maxHeight: "85vh", overflowY: "auto", width: 340 }}>
+          <FormulaireSite
+            position={positionNouveauSite}
+            paysParDefaut={paysUrl || ""}
+            onCree={() => {
+              fermerCreationSite();
+              chargerDonnees();
+            }}
+            onAnnuler={fermerCreationSite}
+          />
         </div>
       )}
 
@@ -1252,8 +1269,15 @@ const handleSubmitScan = async (e) => {
             <input name="nom" placeholder="Nom de l'équipement" value={formEquipement.nom} onChange={handleChangeEquipement} required style={inputStyle} />
             <input name="adresse_ip" placeholder="Adresse IP (le statut est déterminé par ping)" value={formEquipement.adresse_ip} onChange={handleChangeEquipement} style={inputStyle} />
             <input name="adresse_mac" placeholder="Adresse MAC (optionnel)" value={formEquipement.adresse_mac} onChange={handleChangeEquipement} style={inputStyle} />
+            <input name="nom_hote" placeholder="Nom d'hôte DNS (facultatif, ex. PC-COMPTA-01)" title="Pour un équipement en DHCP : son adresse IP est relue dans le DNS à chaque vérification." value={formEquipement.nom_hote || ""} onChange={handleChangeEquipement} style={inputStyle} />
+            <input name="snmp_communaute" placeholder="Communauté SNMP (facultatif : source ARP)" title="Routeur, pare-feu ou switch L3 dont la table ARP donne la MAC des appareils du site (SNMP en lecture seule)." value={formEquipement.snmp_communaute || ""} onChange={handleChangeEquipement} autoComplete="off" style={inputStyle} />
+            <select name="mode_supervision" value={formEquipement.mode_supervision || "alerte"} onChange={handleChangeEquipement} style={inputStyle} title={MODES_SUPERVISION[formEquipement.mode_supervision || "alerte"].aide}>
+              {Object.entries(MODES_SUPERVISION).map(([cle, m]) => (
+                <option key={cle} value={cle}>{m.libelle}</option>
+              ))}
+            </select>
             <select name="type_id" value={formEquipement.type_id} onChange={handleChangeEquipement} style={inputStyle}>
-              <option value="">-- Type d'équipement --</option>
+              <option value="">Type d'équipement…</option>
               {types.map((t) => (
                 <option key={t.id} value={t.id}>{t.libelle}</option>
               ))}
@@ -1283,7 +1307,7 @@ const handleSubmitScan = async (e) => {
 
       {afficherHistorique && (
         <div style={panneauStyle}>
-          <h3>Historique — {equipementSelectionne?.nom}</h3>
+          <h3>Historique : {equipementSelectionne?.nom}</h3>
           {historiqueEquipement.length === 0 && <p style={{ fontSize: "13px" }}>Aucun changement enregistré.</p>}
           <ul style={{ paddingLeft: "16px", fontSize: "13px", maxHeight: "300px", overflowY: "auto" }}>
             {historiqueEquipement.map((h) => (
@@ -1309,6 +1333,8 @@ const handleSubmitScan = async (e) => {
             <input name="pays" placeholder="Pays" value={formModifSite.pays} onChange={handleChangeModifSite} required style={inputStyle} />
             <input name="ville" placeholder="Ville" value={formModifSite.ville} onChange={handleChangeModifSite} required style={inputStyle} />
             <input name="quartier" placeholder="Quartier (optionnel)" value={formModifSite.quartier} onChange={handleChangeModifSite} style={inputStyle} />
+            <input name="rue" placeholder="Rue (optionnel)" value={formModifSite.rue} onChange={handleChangeModifSite} style={inputStyle} />
+            <input name="repere" placeholder="Repère à proximité (optionnel)" value={formModifSite.repere} onChange={handleChangeModifSite} style={inputStyle} />
             <button type="submit" style={boutonStyle}>Enregistrer</button>
             <button type="button" onClick={() => setAfficherModifSite(false)} style={boutonStyle}>Annuler</button>
           </form>
@@ -1322,8 +1348,21 @@ const handleSubmitScan = async (e) => {
             <input name="nom" placeholder="Nom de l'équipement" value={formModifEquipement.nom} onChange={handleChangeModifEquipement} required style={inputStyle} />
             <input name="adresse_ip" placeholder="Adresse IP (le statut est recalculé si elle change)" value={formModifEquipement.adresse_ip} onChange={handleChangeModifEquipement} style={inputStyle} />
             <input name="adresse_mac" placeholder="Adresse MAC (optionnel)" value={formModifEquipement.adresse_mac} onChange={handleChangeModifEquipement} style={inputStyle} />
+            <input name="nom_hote" placeholder="Nom d'hôte DNS (facultatif, ex. PC-COMPTA-01)" title="Pour un équipement en DHCP : son adresse IP est relue dans le DNS à chaque vérification." value={formModifEquipement.nom_hote || ""} onChange={handleChangeModifEquipement} style={inputStyle} />
+            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, margin: "2px 0 6px" }}>
+              <input type="checkbox" checked={!!formModifEquipement.source_arp} onChange={(e) => setFormModifEquipement({ ...formModifEquipement, source_arp: e.target.checked })} />
+              Source ARP (SNMP)
+            </label>
+            {formModifEquipement.source_arp && (
+              <input name="snmp_communaute" placeholder={equipementEnModification?.source_arp ? "Communauté SNMP (vide = garder l'actuelle)" : "Communauté SNMP en lecture seule"} required={!equipementEnModification?.source_arp} value={formModifEquipement.snmp_communaute || ""} onChange={handleChangeModifEquipement} autoComplete="off" style={inputStyle} />
+            )}
+            <select name="mode_supervision" value={formModifEquipement.mode_supervision || "alerte"} onChange={handleChangeModifEquipement} style={inputStyle} title={MODES_SUPERVISION[formModifEquipement.mode_supervision || "alerte"].aide}>
+              {Object.entries(MODES_SUPERVISION).map(([cle, m]) => (
+                <option key={cle} value={cle}>{m.libelle}</option>
+              ))}
+            </select>
             <select name="type_id" value={formModifEquipement.type_id} onChange={handleChangeModifEquipement} style={inputStyle}>
-              <option value="">-- Type d'équipement --</option>
+              <option value="">Type d'équipement…</option>
               {types.map((t) => (
                 <option key={t.id} value={t.id}>{t.libelle}</option>
               ))}
@@ -1345,13 +1384,14 @@ const handleSubmitScan = async (e) => {
         style={{
           position: "absolute",
           top: 10,
-          left: 280,
+          left: 68,
           right: 340,
-          maxWidth: "660px",
+          maxWidth: "760px",
           zIndex: 1100,
         }}
       >
-        <form onSubmit={lancerRecherche} style={{ display: "flex", gap: "6px" }}>
+        <form onSubmit={lancerRecherche} style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+          {paysUrl && <span className="nm-pays" style={{ position: "static" }}>{paysUrl}</span>}
           <input
             value={requeteRecherche}
             onChange={(e) => {
@@ -1404,7 +1444,7 @@ const handleSubmitScan = async (e) => {
                       style={{ padding: "8px 12px", fontSize: "12px", cursor: "pointer", borderBottom: "1px solid #eee" }}
                     >
                       {res.genre === "site" ? "🏢" : "🖧"} <strong>{res.titre}</strong>
-                      {res.detail && <span style={{ color: "#777" }}> — {res.detail}</span>}
+                      {res.detail && <span style={{ color: "#777" }}> : {res.detail}</span>}
                     </li>
                   ))}
                 </ul>
@@ -1439,7 +1479,7 @@ const handleSubmitScan = async (e) => {
         <div
           style={{
             position: "absolute",
-            bottom: 30,
+            bottom: 76, // au-dessus de la barre de niveaux de zoom
             left: "50%",
             transform: "translateX(-50%)",
             zIndex: 1100,
@@ -1455,19 +1495,22 @@ const handleSubmitScan = async (e) => {
         </div>
       )}
 
-      <LegendeLiaisons style={{ left: 10, bottom: 95 }} />
+      <LegendeLiaisons style={{ right: 12, bottom: 96 }} />
+      <NiveauxZoom carte={carte} cible={cibleZoom} className="nz-bas-centre" />
 
       <div ref={mapWrapperRef} style={{ height: "100%", width: "100%" }}>
-      <MapContainer center={centreDefaut} zoom={12} zoomControl={false} style={{ height: "100%", width: "100%" }}>
+      <MapContainer ref={setCarte} center={centreDefaut} zoom={12} maxZoom={19} zoomControl={false} style={{ height: "100%", width: "100%" }}>
+        <MemoireFondCarte cle={CLE_FOND} />
         <LayersControl position="bottomright">
-          <LayersControl.BaseLayer checked name="Plan (rues, quartiers, commerces)">
+          <LayersControl.BaseLayer checked={fond !== "Satellite"} name="Plan (rues, quartiers, commerces)">
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              maxZoom={19}
               className="carte-amelioree"
             />
           </LayersControl.BaseLayer>
-          <LayersControl.BaseLayer name="Satellite">
+          <LayersControl.BaseLayer checked={fond === "Satellite"} name="Satellite">
             <TileLayer
               attribution="Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics"
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
@@ -1477,6 +1520,21 @@ const handleSubmitScan = async (e) => {
           </LayersControl.BaseLayer>
         </LayersControl>
         <SelecteurPosition onSelect={handleMapClick} />
+        {afficherFormulaireSite && positionNouveauSite && (
+          <Marker position={[positionNouveauSite.lat, positionNouveauSite.lng]} icon={creerIconeRecherche()} />
+        )}
+        {pointPropose && !afficherFormulaireSite && (
+          <Popup position={[pointPropose.lat, pointPropose.lng]} eventHandlers={{ remove: () => setPointPropose(null) }}>
+            <div style={{ display: "grid", gap: 8, minWidth: 180 }}>
+              <span style={{ fontSize: 12, color: "#64748b" }}>
+                {pointPropose.lat.toFixed(5)}, {pointPropose.lng.toFixed(5)}
+              </span>
+              <button onClick={creerSiteIci} style={{ ...boutonOutil("#16a34a"), boxShadow: "none" }}>
+                📍 Créer un site ici
+              </button>
+            </div>
+          </Popup>
+        )}
         <TraqueurZoom onZoomChange={setZoomActuel} />
         <ControleurVue cible={cibleVue} />
         <ControleurTaille dep={hauteurCarte} />
@@ -1508,7 +1566,7 @@ const handleSubmitScan = async (e) => {
           </Marker>
         )}
 
-        {sites
+        {sitesAffiches
           .filter((site) => site.latitude && site.longitude)
           .map((site) => {
             const alertesSite = alertesDuSite(site.id);
@@ -1517,11 +1575,12 @@ const handleSubmitScan = async (e) => {
                 key={`site-${site.id}`}
                 ref={(m) => { if (m) refsMarqueurs.current[`site-${site.id}`] = m; }}
                 position={[site.latitude, site.longitude]}
-                icon={creerIconeSite(alertesSite)}
+                icon={filtreStatutSite === "probleme" ? creerIconeSiteProbleme(alertesSite) : creerIconeSite(alertesSite, etatSites[site.id]?.nb_hors_service > 0)}
               >
                 <Popup>
                   <strong>{site.nom}</strong>
                   <br />
+                  {site.rue ? `${site.rue}, ` : ""}
                   {site.quartier ? `${site.quartier}, ` : ""}
                   {site.ville}, {site.pays}
                   {alertesSite.length > 0 && (
@@ -1529,6 +1588,14 @@ const handleSubmitScan = async (e) => {
                       <br />
                       <span style={{ color: "#e74c3c", fontWeight: "bold" }}>
                         ⚠ {alertesSite.length} alerte{alertesSite.length > 1 ? "s" : ""} active{alertesSite.length > 1 ? "s" : ""}
+                      </span>
+                    </>
+                  )}
+                  {etatSites[site.id]?.nb_hors_service > 0 && (
+                    <>
+                      <br />
+                      <span style={{ color: "#e74c3c", fontWeight: "bold" }}>
+                        ⛔ {etatSites[site.id].nb_hors_service} équipement(s) indisponible(s)
                       </span>
                     </>
                   )}
@@ -1548,19 +1615,44 @@ const handleSubmitScan = async (e) => {
                   <button onClick={() => copierCoordonnees(site.latitude, site.longitude)} style={{ marginTop: "6px" }}>
                     📋 Copier
                   </button>
-                  <br />
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                    <button onClick={() => telechargerFiche(site)} title="PDF : adresse, repère, lien et QR code d'itinéraire, carte de situation, état des équipements">
+                      📄 Fiche d'intervention
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 8 }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: "#64748b", marginRight: 2 }}>Zoom :</span>
+                    {NIVEAUX_ZOOM.map((n) => (
+                      <button
+                        key={n.id}
+                        title={n.detail}
+                        onClick={() => setCibleVue({ lat: site.latitude, lng: site.longitude, zoom: n.zoom })}
+                        style={{ padding: "2px 8px", fontSize: 12 }}
+                      >
+                        {n.libelle}
+                      </button>
+                    ))}
+                  </div>
+                  <button onClick={() => navigate(`/topologie?site=${site.id}`)} style={{ marginTop: "8px", marginRight: "6px" }}>
+                    📊 Voir la topologie
+                  </button>
                   <button onClick={() => ouvrirFormulaireEquipement(site)} style={{ marginTop: "8px", marginRight: "6px" }}>
                     + Ajouter un équipement
                   </button>
-                  <button onClick={() => ouvrirModifSite(site)} style={{ marginTop: "8px" }}>
+                  <button onClick={() => ouvrirModifSite(site)} style={{ marginTop: "8px", marginRight: "6px" }}>
                     Modifier
                   </button>
+                  {estAdmin && (
+                    <button onClick={() => supprimerSite(site)} style={{ marginTop: "8px", color: "red" }}>
+                      Supprimer le site
+                    </button>
+                  )}
                 </Popup>
               </Marker>
             );
           })}
 
-        {!afficherUniquementSites && sites
+        {false && !afficherUniquementSites && sites
           .filter((site) => site.latitude && site.longitude)
           .map((site) => {
           const equipementsDuSite = equipementsFiltres.filter((eq) => eq.site_id === site.id);
@@ -1573,14 +1665,34 @@ const handleSubmitScan = async (e) => {
                   key={`eq-${eq.id}`}
                   ref={(m) => { if (m) refsMarqueurs.current[`eq-${eq.id}`] = m; }}
                   position={position}
-                  icon={creerIconeEquipement(eq.statut, alertesEq, libelleDuType(eq.type_id), iconeDuType(eq.type_id))}
+                  icon={creerIconeEquipement(etatEquipement(eq), alertesEq, libelleDuType(eq.type_id), iconeDuType(eq.type_id), eq.manageable)}
                 >
                   <Popup>
                     <strong>{eq.nom}</strong>
                     <br />
                     Site : {site.nom}
                     <br />
-                    Statut : {eq.statut}
+                    Statut : <strong style={{ color: ETATS_EQUIPEMENT[etatEquipement(eq)].texte }}>{ETATS_EQUIPEMENT[etatEquipement(eq)].libelle}</strong>
+                    <br />
+                    {eq.zabbix_hostid && (
+                      <>
+                        Disponibilité : {eq.disponibilite_par === "zabbix" ? "vue par Zabbix" : "ping de ZraNexus"}
+                        <br />
+                      </>
+                    )}
+                    Supervision : {MODES_SUPERVISION[eq.mode_supervision || "alerte"].libelle}
+                    {eq.source_arp && (
+                      <>
+                        <br />
+                        Source ARP (SNMP) : activée
+                      </>
+                    )}
+                    {eq.nom_hote && (
+                      <>
+                        <br />
+                        Nom d'hôte : {eq.nom_hote}
+                      </>
+                    )}
                     <br />
                     Type : {libelleDuType(eq.type_id) || "Non déterminé"}
                     <br />
@@ -1596,14 +1708,20 @@ const handleSubmitScan = async (e) => {
                         <br />
                       </>
                     )}
+                    {eq.manageable === false && (
+                      <>
+                        🔓 Pas d'interface de configuration trouvée (CLI ou web)
+                        <br />
+                      </>
+                    )}
                     {alertesEq.length > 0 && (
                       <div style={{ marginTop: "6px" }}>
                         {alertesEq.map((a) => (
                           <div key={a.id} style={{ borderLeft: "3px solid #e74c3c", paddingLeft: "6px", marginBottom: "6px" }}>
-                            <strong style={{ color: "#e74c3c" }}>{a.gravite}</strong> — {a.message}
+                            <strong style={{ color: "#e74c3c" }}>{a.gravite}</strong> : {a.message}
                             <br />
                             <span style={{ fontSize: "12px", color: "#888" }}>
-                              Serveur : {a.serveur_zabbix_nom || "Inconnu"}
+                              {descriptionServeur(a)}
                             </span>
                             <br />
                             <button onClick={() => resoudreAlerte(a.id)} style={{ marginTop: "4px" }}>
@@ -1644,7 +1762,7 @@ const handleSubmitScan = async (e) => {
             });
           })}
 
-               {afficherCouvertureWifi && !afficherUniquementSites && equipementsFiltres
+               {false && afficherCouvertureWifi && !afficherUniquementSites && equipementsFiltres
           .filter((eq) => eq.portee_wifi_metres > 0)
           .map((eq) => {
             const position = positionsEquipements[eq.id];
@@ -1664,12 +1782,19 @@ const handleSubmitScan = async (e) => {
           const eqDestination = equipements.find((e) => e.id === liaison.equipement_destination_id);
           if (!eqSource || !eqDestination) return null;
 
-          const siteSource = sites.find((s) => s.id === eqSource.site_id);
-          const siteDestination = sites.find((s) => s.id === eqDestination.site_id);
+          // Sur la carte d'un pays, une liaison vers l'étranger est tracée jusqu'au site distant
+          const siteEtranger = (id) =>
+            paysUrl ? tousLesSites.find((s) => s.id === id && !memePays(s.pays, paysUrl)) : undefined;
+          const siteSourceLocal = sitesAffiches.find((s) => s.id === eqSource.site_id);
+          const siteDestinationLocal = sitesAffiches.find((s) => s.id === eqDestination.site_id);
+          if (!siteSourceLocal && !siteDestinationLocal) return null;
+          const siteSource = siteSourceLocal ?? siteEtranger(eqSource.site_id);
+          const siteDestination = siteDestinationLocal ?? siteEtranger(eqDestination.site_id);
           if (!siteSource?.latitude || !siteDestination?.latitude) return null;
+          const nomSite = (s, local) => (local ? s.nom : `${s.nom} (${s.pays})`);
 
-          const horsService = eqSource.statut === "indisponible" || eqDestination.statut === "indisponible";
-          const modeEquipement = !afficherUniquementSites && zoomActuel >= SEUIL_ZOOM_EQUIPEMENT;
+          const horsService = estHorsService(eqSource) || estHorsService(eqDestination);
+          const modeEquipement = false; // équipements masqués sur la carte (visibles uniquement dans les topologies)
           const memeSite = siteSource.id === siteDestination.id;
 
           if (modeEquipement) {
@@ -1705,7 +1830,7 @@ const handleSubmitScan = async (e) => {
             >
               <DetailsLiaison
                 liaison={liaison}
-                titre={`${siteSource.nom} ↔ ${siteDestination.nom}`}
+                titre={`${nomSite(siteSource, siteSourceLocal)} ↔ ${nomSite(siteDestination, siteDestinationLocal)}`}
                 sousTitre={`${eqSource.nom} ↔ ${eqDestination.nom}`}
                 onSupprimer={() => supprimerLiaison(liaison)}
               />
@@ -1718,11 +1843,27 @@ const handleSubmitScan = async (e) => {
   );
 }
 
+const boutonOutil = (fond) => ({
+  background: fond,
+  color: "white",
+  border: "none",
+  borderRadius: "20px",
+  padding: "6px 14px",
+  fontWeight: "bold",
+  fontSize: "12.5px",
+  cursor: "pointer",
+  boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  maxWidth: "100%",
+});
+
 const panneauStyle = {
   position: "absolute",
   top: 20,
   right: 20,
-  zIndex: 1000,
+  zIndex: 1020, // au-dessus de la légende des liaisons (1000), placée elle aussi à droite
   background: "white",
   padding: "20px",
   borderRadius: "8px",

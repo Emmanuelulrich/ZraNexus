@@ -1,7 +1,8 @@
-import { Navigate } from "react-router-dom";
-import Navbar from "./Navbar";
+import { Navigate, Outlet } from "react-router-dom";
+import Layout from "./Layout";
 
-function ProtectedRoute({ children }) {
+// Route parente des pages connectées : vérifie le jeton puis affiche le layout commun
+function ProtectedRoute() {
   const token = localStorage.getItem("token");
 
   if (!token) {
@@ -9,10 +10,9 @@ function ProtectedRoute({ children }) {
   }
 
   return (
-    <>
-      <Navbar />
-      {children}
-    </>
+    <Layout>
+      <Outlet />
+    </Layout>
   );
 }
 

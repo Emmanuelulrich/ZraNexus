@@ -1,0 +1,638 @@
+/* La carte occupe toute la hauteur sous la barre du haut ; isolation pour que les
+   couches Leaflet (z-index jusqu'à 1000) restent sous la barre du haut */
+.wm {
+  position: relative;
+  isolation: isolate;
+  height: calc(100vh - var(--zn-hauteur-topbar));
+  min-height: 480px;
+  background: #dfe7f5;
+}
+
+.wm-carte {
+  position: absolute;
+  inset: 0;
+  background: #e8eef8;
+  font-family: var(--police);
+}
+
+/* ---------- Marqueurs pays ---------- */
+.wm-marqueur-conteneur {
+  background: none;
+  border: none;
+}
+
+.wm-marqueur {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
+  border: 3px solid #fff;
+  box-shadow: 0 8px 18px -6px rgba(21, 101, 232, 0.7);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.wm-marqueur:hover {
+  transform: scale(1.1);
+}
+
+.wm-marqueur.alerte {
+  background: linear-gradient(135deg, #fb6f6f, #e11d48);
+  box-shadow: 0 8px 18px -6px rgba(225, 29, 72, 0.75);
+}
+
+.wm-marqueur-nb {
+  position: relative;
+  z-index: 1;
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.wm-onde {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 3px solid #ef4444;
+  animation: wm-onde 1.8s ease-out infinite;
+  pointer-events: none;
+}
+
+.wm-onde-2 {
+  animation-delay: 0.9s;
+}
+
+@keyframes wm-onde {
+  0% { transform: scale(1); opacity: 0.85; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+
+.leaflet-tooltip.wm-etiquette {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--encre);
+  font-weight: 800;
+  font-size: 13px;
+  box-shadow: 0 6px 16px -6px rgba(31, 43, 62, 0.35);
+}
+
+.leaflet-tooltip.wm-etiquette::before {
+  display: none;
+}
+
+.leaflet-tooltip.wm-etiquette.alerte {
+  color: #e11d48;
+}
+
+.leaflet-tooltip.wm-infobulle {
+  border: none;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-family: var(--police);
+  color: var(--encre);
+  box-shadow: 0 10px 24px -10px rgba(31, 43, 62, 0.45);
+}
+
+.wm-arc-anime {
+  animation: wm-defile 1.2s linear infinite;
+}
+
+@keyframes wm-defile {
+  to { stroke-dashoffset: -20; }
+}
+
+/* ---------- Panneaux flottants ---------- */
+.wm-panneau {
+  position: absolute;
+  z-index: 1001;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(230, 235, 245, 0.9);
+  border-radius: var(--rayon);
+  box-shadow: 0 18px 40px -16px rgba(31, 43, 62, 0.35);
+  font-size: 14px;
+  color: var(--texte);
+}
+
+.wm-filtres {
+  top: 20px;
+  left: 20px;
+  width: 320px;
+  max-height: calc(100% - 110px); /* laisse la place à la légende */
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Liste des sites trouvés par les filtres */
+.wm-resultats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+  padding-top: 12px;
+  border-top: 1px solid var(--bordure);
+}
+
+.wm-resultats-titre {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--encre);
+}
+
+.wm-resultats-titre button {
+  border: none;
+  background: none;
+  color: var(--bleu-500);
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.wm-resultats-vide {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texte-doux);
+}
+
+.wm-site.compact {
+  padding: 10px 12px;
+}
+
+.wm-site.compact .wm-site-actions {
+  margin-top: 8px;
+}
+
+.wm-lien {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wm-lien:hover {
+  text-decoration: underline;
+}
+
+.wm-site.compact .wm-site-badge {
+  display: inline-block;
+  margin-top: 4px;
+}
+
+.wm-panneau-titre {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wm-panneau-titre h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.wm-panneau-titre p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texte-doux);
+}
+
+.wm-pastille-titre {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
+  box-shadow: 0 8px 16px -8px rgba(21, 101, 232, 0.8);
+}
+
+.wm-champ {
+  position: relative;
+  color: var(--texte-doux);
+}
+
+.wm-champ svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.wm-champ input,
+.wm-filtres select {
+  width: 100%;
+  height: 40px;
+  font-size: 14px;
+}
+
+.wm-champ input {
+  padding: 0 12px 0 36px;
+}
+
+.wm-filtres select {
+  padding: 0 10px;
+}
+
+.wm-compteurs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.wm-compteurs div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: var(--bleu-50);
+  color: var(--bleu-500);
+  line-height: 1.2;
+}
+
+.wm-compteurs strong {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.wm-compteurs span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--texte-doux);
+  text-align: center;
+}
+
+.wm-compteurs div.alerte {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+/* Légende */
+.wm-legende {
+  left: 20px;
+  bottom: 20px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  max-width: calc(100% - 140px);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--encre);
+}
+
+.wm-legende div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wm-legende-point {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: #1d74f5;
+  box-shadow: 0 0 0 1px #c7d4f5;
+}
+
+.wm-legende-point.alerte {
+  background: #ef4444;
+  box-shadow: 0 0 0 1px #fecaca;
+}
+
+.wm-legende-trait {
+  width: 26px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.wm-legende-trait.pointille {
+  background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 11px);
+}
+
+.wm-legende-trait.points {
+  background: repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 7px);
+}
+
+/* Panneau latéral (pays ou liaison) */
+.wm-lateral {
+  top: 20px;
+  right: 20px;
+  max-height: calc(100% - 40px);
+  width: 340px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wm-lateral-entete {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.wm-lateral-entete h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.wm-lateral-entete span {
+  font-size: 13px;
+  color: var(--texte-doux);
+}
+
+.wm-fermer {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  background: #f1f4fb;
+  color: var(--encre);
+  cursor: pointer;
+}
+
+.wm-fermer:hover {
+  background: #e4e9f6;
+}
+
+.wm-liste-sites {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-right: -6px;
+  padding-right: 6px;
+}
+
+.wm-site {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f7f9fe;
+  border: 1px solid #edf1fa;
+  border-left: 4px solid #1d74f5;
+}
+
+.wm-site.alerte {
+  background: #fff5f5;
+  border-color: #fde2e2;
+  border-left-color: #ef4444;
+}
+
+.wm-site-nom {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 800;
+  color: var(--encre);
+}
+
+.wm-site.alerte .wm-site-nom {
+  color: #dc2626;
+}
+
+.wm-site-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #dc2626;
+  font-size: 11px;
+}
+
+.wm-site-lieu {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--texte-doux);
+}
+
+.wm-site-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.wm-bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-weight: 700;
+  transition: filter 0.15s ease;
+}
+
+.wm-bouton:hover {
+  filter: brightness(1.07);
+}
+
+.wm-bouton.principal {
+  height: 42px;
+  color: #fff;
+  font-size: 14px;
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
+  box-shadow: 0 8px 18px -8px rgba(21, 101, 232, 0.7);
+}
+
+.wm-bouton.petit {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  color: #fff;
+  background: #1d74f5;
+}
+
+.wm-site.alerte .wm-bouton.petit:not(.secondaire) {
+  background: #ef4444;
+}
+
+.wm-bouton.secondaire-large {
+  height: 38px;
+  font-size: 13.5px;
+  color: var(--bleu-500);
+  background: var(--bleu-50);
+}
+
+.wm-bouton.secondaire-large:hover {
+  background: var(--bleu-100);
+  filter: none;
+}
+
+.wm-bouton.petit.secondaire {
+  color: var(--encre);
+  background: #e8edf8;
+}
+
+.wm-liaison {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f7f9fe;
+  border-left: 4px solid;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.wm-liaison strong {
+  color: var(--encre);
+}
+
+.wm-liaison-cat {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e8edf8;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.wm-avertissement {
+  right: 20px;
+  bottom: 120px;
+  max-width: 280px;
+  padding: 10px 14px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 12.5px;
+  color: #92400e;
+  background: rgba(255, 251, 235, 0.97);
+  border-color: #fde68a;
+}
+
+.wm-etat {
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  font-weight: 700;
+  color: var(--encre);
+}
+
+.wm-etat.erreur {
+  color: #dc2626;
+}
+
+/* Contrôles Leaflet assortis au thème */
+.wm .leaflet-bar,
+.wm .leaflet-control-layers {
+  border: none !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 10px 24px -10px rgba(31, 43, 62, 0.4) !important;
+}
+
+.wm .leaflet-bar a {
+  width: 38px;
+  height: 38px;
+  line-height: 38px;
+  color: var(--encre);
+}
+
+.wm .leaflet-control-layers {
+  font-family: var(--police);
+  color: var(--encre);
+}
+
+.wm .leaflet-control-layers-toggle {
+  width: 42px;
+  height: 42px;
+}
+
+.wm .leaflet-right {
+  margin-right: 10px;
+  transition: margin-right 0.2s ease;
+}
+
+.wm.panneau-ouvert .leaflet-right {
+  margin-right: 370px;
+}
+
+.wm.panneau-ouvert .wm-avertissement {
+  display: none;
+}
+
+.wm .leaflet-bottom {
+  margin-bottom: 10px;
+}
+
+@media (max-width: 900px) {
+  .wm-filtres {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
+  .wm-legende {
+    display: none;
+  }
+
+  .wm-lateral {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    max-height: 60%;
+  }
+
+  .wm.panneau-ouvert .leaflet-right {
+    margin-right: 10px;
+  }
+}
+
+/* Création d'un site : curseur de visée et marqueur du point choisi */
+.wm.creation .leaflet-container,
+.wm.creation .leaflet-interactive {
+  cursor: crosshair;
+}
+
+.wm-nouveau-site {
+  width: 26px;
+  height: 26px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: linear-gradient(135deg, #34d399, #16a34a);
+  border: 3px solid #fff;
+  box-shadow: 0 6px 14px -4px rgba(22, 163, 74, 0.7);
+}
+
+.wm-lateral .fs {
+  overflow-y: auto;
+  margin-right: -6px;
+  padding-right: 6px;
+}
+
+/* Pendant la création, pastilles, étiquettes et liaisons laissent passer le clic jusqu'à la carte :
+   on peut placer un site dans un pays qui en a déjà, exactement là où l'on clique */
+.wm.creation .wm-marqueur-conteneur,
+.wm.creation .leaflet-tooltip,
+.wm.creation .leaflet-overlay-pane path {
+  pointer-events: none !important;
+}

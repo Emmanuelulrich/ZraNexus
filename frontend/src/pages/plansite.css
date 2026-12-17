@@ -1,0 +1,428 @@
+.ps-entete h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.ps-entete p {
+  margin: 4px 0 20px;
+  color: var(--texte-doux);
+}
+
+.ps-message {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.ps-message.erreur {
+  background: #fee2e2;
+  color: #b91c1c;
+  cursor: pointer;
+}
+
+.ps-message.succes {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+/* Barre de commandes */
+.ps-barre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 22px;
+  padding: 16px 18px;
+  margin-bottom: 10px;
+  background: #fff;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre-carte);
+}
+
+.ps-barre-secondaire {
+  padding-block: 12px;
+}
+
+.ps-champ {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ps-champ > span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--encre);
+}
+
+.ps-champ select,
+.ps-champ input {
+  height: 38px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.ps-champ select {
+  min-width: 220px;
+}
+
+.ps-champ input[type="number"] {
+  width: 100px;
+}
+
+.ps-ligne {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ps-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--encre);
+}
+
+.ps-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.ps-bouton {
+  height: 38px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--bleu-50);
+  color: var(--bleu-500);
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.ps-bouton:hover {
+  background: var(--bleu-100);
+}
+
+.ps-bouton.principal {
+  color: #fff;
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
+}
+
+.ps-bouton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ps-aide {
+  margin: 4px 2px 14px;
+  font-size: 13px;
+  color: var(--texte-doux);
+}
+
+.ps-import {
+  padding: 22px;
+  background: #fff;
+  border: 2px dashed #c7d4f5;
+  border-radius: var(--rayon);
+}
+
+.ps-import p {
+  margin: 4px 0 12px;
+  color: var(--texte-doux);
+}
+
+/* Plan */
+.ps-cadre {
+  position: relative;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre-carte);
+}
+
+/* Barre de zoom et de taille des icônes */
+.ps-zoom {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.ps-zoom button {
+  min-width: 34px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--bordure);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--encre);
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.ps-zoom button:hover:not(:disabled) {
+  background: var(--bleu-50);
+}
+
+.ps-zoom button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ps-zoom button.actif {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
+}
+
+.ps-zoom > span:not(.ps-zoom-sep) {
+  min-width: 52px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--encre);
+}
+
+.ps-zoom .ps-zoom-libelle {
+  min-width: 0;
+  margin-left: 2px;
+  color: var(--texte-doux);
+}
+
+.ps-zoom-espace {
+  flex: 1;
+}
+
+.ps-zoom .ps-bouton-plein-ecran {
+  padding: 0 14px;
+  font-size: 13px;
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(135deg, #475569, #1e293b);
+}
+
+.ps-zoom .ps-bouton-plein-ecran:hover {
+  background: linear-gradient(135deg, #334155, #0f172a);
+}
+
+/* Plein écran : le cadre occupe tout l'écran, le plan prend toute la hauteur restante */
+.ps-cadre.plein-ecran {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  border: none;
+  border-radius: 0;
+  background: #f4f7fd;
+}
+
+.ps-cadre.plein-ecran .ps-defilement {
+  flex: 1;
+  max-height: none;
+  background: #fff;
+}
+
+.ps-zoom-sep {
+  width: 1px;
+  height: 22px;
+  margin: 0 8px;
+  background: var(--bordure);
+}
+
+/* Zone de défilement : le plan zoomé se parcourt ici, la barre et la légende restent en place */
+.ps-defilement {
+  overflow: auto;
+  max-height: calc(100vh - var(--zn-hauteur-topbar) - 90px);
+  border-radius: 10px;
+}
+
+.ps-plan {
+  position: relative;
+  min-width: 100%;
+}
+
+.ps-plan > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+.ps-calque {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.ps-liaison-clic {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.ps-liaison.selectionnee path:not(.ps-liaison-clic) {
+  filter: drop-shadow(0 0 4px rgba(21, 101, 232, 0.55));
+}
+
+/* Étiquette du type de liaison, posée au milieu du trait */
+.ps-etiquette {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  padding: 0 6px;
+  border: 1.5px solid;
+  border-radius: 999px;
+  background: #fff;
+  font-family: var(--police);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(31, 43, 62, 0.2);
+}
+
+.ps-etiquette.selectionnee {
+  box-shadow: 0 0 0 3px rgba(47, 139, 255, 0.45);
+}
+
+/* Équipements */
+.ps-equipement {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: grab;
+}
+
+.ps-marqueur {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid #ef4444;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.ps-marqueur.disponible {
+  border-color: #22c55e;
+}
+
+/* suivi sans alerte qui ne répond pas (ex. PC éteint) */
+.ps-marqueur.hors_ligne {
+  border-color: #8b9bb4;
+}
+
+/* sans IP : disponibilité non vérifiable */
+.ps-marqueur.non_supervise {
+  border-color: #94a3b8;
+  border-style: dashed;
+}
+
+.ps-marqueur img {
+  width: 62%;
+  height: 62%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.ps-marqueur span {
+  font-weight: 800;
+  color: #ef4444;
+}
+
+.ps-nom {
+  margin-top: 2px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--encre);
+  font-weight: 800;
+  line-height: 1.45;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Fiche de la liaison sélectionnée */
+.ps-detail {
+  position: absolute;
+  z-index: 5;
+  top: 58px;
+  right: 22px;
+  width: min(300px, calc(100% - 20px));
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid var(--bordure);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px -16px rgba(31, 43, 62, 0.45);
+  font-size: 13px;
+}
+
+.ps-detail-entete {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--encre);
+}
+
+.ps-detail-entete button {
+  border: none;
+  background: #f1f4fb;
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+}
+
+.ps-detail-type {
+  margin-top: 6px;
+  font-weight: 800;
+}
+
+.ps-detail-etat {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #dcfce7;
+  color: #15803d;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
+.ps-detail-etat.hs {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.ps-detail dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  margin: 10px 0 0;
+}
+
+.ps-detail dt {
+  color: var(--texte-doux);
+  font-weight: 600;
+}
+
+.ps-detail dd {
+  margin: 0;
+  color: var(--encre);
+  font-weight: 700;
+}

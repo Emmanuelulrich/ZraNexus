@@ -1,111 +1,228 @@
+/* Styles de base de l'application (remplace le CSS du template Vite) */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --police: "Nunito", system-ui, "Segoe UI", Roboto, sans-serif;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  /* couleurs du logo : bleu -> cyan, texte ardoise */
+  --bleu-50: #edf5ff;
+  --bleu-100: #d9eaff;
+  --bleu-400: #2f8bff;
+  --bleu-500: #1d74f5;
+  --bleu-600: #1565e8;
+  --bleu-700: #0f4fc4;
+  --bleu-900: #1f2b3e;
+  --cyan-400: #17b3e6;
+  --degrade-marque: linear-gradient(135deg, #1d74f5, #17b3e6);
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  --encre: #1f2b3e;
+  --texte: #334155;
+  --texte-doux: #64748b;
+  --bordure: #e3eaf4;
+  --fond-app: #f3f7fc;
+  --blanc: #ffffff;
+
+  --rouge: #ef4444;
+  --vert: #16a34a;
+  --violet: #7c3aed;
+  --turquoise: #0d9488;
+
+  --ombre-carte: 0 10px 30px -12px rgba(21, 101, 232, 0.18), 0 2px 6px rgba(31, 43, 62, 0.05);
+  --rayon: 18px;
+
+  color-scheme: light;
+  font-family: var(--police);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--texte);
+  background: var(--fond-app);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  min-height: 100vh;
+  background: var(--fond-app);
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+  width: 100%;
+  min-height: 100vh;
 }
 
 h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+h2,
+h3,
+h4 {
+  font-family: var(--police);
+  color: var(--encre);
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
+a {
+  color: var(--bleu-500);
+}
+
+/* =========================================================
+   Composants communs : boutons, onglets, focus clavier
+   ========================================================= */
+
+/* Bouton sans classe : style neutre (les boutons stylés en ligne gardent leurs couleurs) */
+:where(button:not([class])) {
+  padding: 6px 12px;
+  border: 1px solid #d6def0;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--encre);
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+:where(button:not([class])):hover:not(:disabled) {
+  background: var(--bleu-50);
+  border-color: #b9cdee;
+}
+
+:where(button):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Focus clavier visible partout (accessibilité) */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid rgba(47, 139, 255, 0.45);
+  outline-offset: 2px;
+}
+
+/* Onglets en pilule */
+.pg-onglets {
   display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+  gap: 4px;
+  padding: 5px;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  background: #e6eef9;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.pg-onglets button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--texte-doux);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.pg-onglets button:hover {
+  color: var(--encre);
+}
+
+.pg-onglets button[aria-selected="true"] {
+  background: #fff;
+  color: var(--bleu-600);
+  box-shadow: 0 4px 12px -6px rgba(21, 101, 232, 0.45);
+}
+
+.pg-onglets .pg-compteur {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bleu-100);
+  color: var(--bleu-700);
+  font-size: 12px;
+}
+
+/* Boutons : principal (dégradé), secondaire, danger, petit */
+.pg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 12px;
+  background: var(--degrade-marque);
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -10px rgba(21, 101, 232, 0.9);
+  transition: filter 0.15s ease;
+}
+
+.pg-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.pg-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.pg-btn.secondaire {
+  background: #fff;
+  color: var(--encre);
+  border: 1px solid #d6def0;
+  box-shadow: none;
+}
+
+.pg-btn.secondaire:hover {
+  background: var(--bleu-50);
+}
+
+.pg-btn.petit {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+
+.pg-btn.danger {
+  background: #fff;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  box-shadow: none;
+}
+
+.pg-btn.danger:hover {
+  background: #fef2f2;
+}
+
+.pg-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+
+.pg-btn.fantome {
+  background: transparent;
+  color: var(--bleu-600);
+  border: none;
+  box-shadow: none;
+}
+
+.pg-btn.fantome:hover {
+  background: var(--bleu-50);
 }

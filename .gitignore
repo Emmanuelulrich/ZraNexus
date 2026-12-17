@@ -6,6 +6,13 @@ __pycache__/
 # Variables sensibles
 .env
 backend/.env
+infra/.env
+
+# Fabrication de l'installateur Windows (outils téléchargés, fichiers intermédiaires, résultat)
+backend/.venv-build/
+packaging/outils/
+packaging/construction/
+packaging/sortie/
 
 # Node / frontend
 node_modules/

@@ -76,6 +76,6 @@ def evaluer_et_notifier(db: Session, gravite: str, message: str, equipement=None
         return
 
     destinataires = [d.strip() for d in config.destinataires.split(",") if d.strip()]
-    sujet = f"[ZraNexus] Alerte {gravite} — {cible}"
+    sujet = f"[ZraNexus] Alerte {gravite} : {cible}"
     corps = f"Gravité : {gravite}\nConcerne : {cible}\n\n{message}"
     envoyer_email(destinataires, sujet, corps)

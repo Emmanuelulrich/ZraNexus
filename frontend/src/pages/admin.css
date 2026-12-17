@@ -1,0 +1,350 @@
+/* Pages d'administration : comptes, notifications, journal, types, serveurs Zabbix */
+.pg {
+  max-width: 1200px;
+}
+
+.pg-entete {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.pg-entete h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.pg-entete p {
+  margin: 4px 0 0;
+  color: var(--texte-doux);
+  max-width: 680px;
+}
+
+/* ---------- Cartes ---------- */
+.pg-carte {
+  background: #fff;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre-carte);
+  padding: 22px 24px;
+  margin-bottom: 20px;
+}
+
+.pg-carte > h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.pg-carte > .pg-aide {
+  margin: 0 0 18px;
+}
+
+.pg-aide {
+  color: var(--texte-doux);
+  font-size: 13.5px;
+}
+
+.pg-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px 16px;
+}
+
+.pg-grille-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+/* ---------- Champs ---------- */
+.pg-champ {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--encre);
+}
+
+.pg-champ input:not([type="checkbox"]):not([type="file"]),
+.pg-champ select,
+.pg-champ textarea {
+  height: 42px;
+  padding: 0 12px;
+  font-size: 14.5px;
+  font-weight: 400;
+}
+
+.pg-champ small {
+  font-weight: 400;
+  color: var(--texte-doux);
+}
+
+.pg-interrupteur {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--bleu-50);
+  font-weight: 700;
+  color: var(--encre);
+  cursor: pointer;
+}
+
+.pg-interrupteur input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--bleu-500);
+}
+
+.pg-puces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pg-puce-choix {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid #d6def0;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pg-puce-choix:has(input:checked) {
+  border-color: var(--bleu-400);
+  background: var(--bleu-50);
+  color: var(--bleu-700);
+}
+
+.pg-puce-choix input {
+  accent-color: var(--bleu-500);
+}
+
+/* ---------- Messages ---------- */
+.pg-message {
+  padding: 11px 14px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.pg-message.erreur {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.pg-message.succes {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+/* ---------- Tableaux ---------- */
+.pg-table-cadre {
+  overflow-x: auto;
+  margin: 0 -24px -22px;
+}
+
+.pg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.pg-table th {
+  text-align: left;
+  padding: 11px 16px;
+  background: #f6f9fd;
+  color: var(--texte-doux);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-top: 1px solid var(--bordure);
+  border-bottom: 1px solid var(--bordure);
+}
+
+.pg-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid #eef2f8;
+  vertical-align: middle;
+}
+
+.pg-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.pg-table tbody tr:hover td {
+  background: #f8fbff;
+}
+
+.pg-table th:first-child,
+.pg-table td:first-child {
+  padding-left: 24px;
+}
+
+.pg-table th:last-child,
+.pg-table td:last-child {
+  padding-right: 24px;
+}
+
+.pg-table .secondaire {
+  color: var(--texte-doux);
+}
+
+.pg-table .mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+}
+
+.pg-vide {
+  padding: 28px 24px;
+  text-align: center;
+  color: var(--texte-doux);
+}
+
+/* ---------- Pastilles ---------- */
+.pg-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  background: #eef2f8;
+  color: var(--texte);
+  white-space: nowrap;
+}
+
+.pg-badge.bleu {
+  background: var(--bleu-100);
+  color: var(--bleu-700);
+}
+
+.pg-badge.vert {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.pg-badge.orange {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.pg-badge.rouge {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.pg-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--degrade-marque);
+  color: #fff;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+/* ---------- Fenêtre ---------- */
+.pg-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.pg-fenetre {
+  width: min(440px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 24px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 30px 60px -20px rgba(15, 23, 42, 0.5);
+}
+
+.pg-fenetre h2 {
+  margin: 0 0 16px;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.pg-fenetre .pg-actions {
+  margin-top: 20px;
+}
+
+.pg input[type="file"] {
+  font-size: 13px;
+  color: var(--texte-doux);
+  background: transparent;
+}
+
+.pg input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #d6def0;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--encre);
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pg input[type="file"]::file-selector-button:hover {
+  background: var(--bleu-50);
+}
+
+.pg-filtre {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.pg-filtre input,
+.pg-filtre select {
+  height: 40px;
+  padding: 0 12px;
+}
+
+@media (max-width: 700px) {
+  .pg-carte {
+    padding: 18px 16px;
+  }
+
+  .pg-table-cadre {
+    margin: 0 -16px -18px;
+  }
+
+  .pg-table th:first-child,
+  .pg-table td:first-child {
+    padding-left: 16px;
+  }
+}

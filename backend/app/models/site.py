@@ -10,6 +10,8 @@ class Site(Base):
     pays = Column(String(100), nullable=False)
     ville = Column(String(100), nullable=False)
     quartier = Column(String(100), nullable=True)
+    rue = Column(String(150), nullable=True)  # facultatif : rue, avenue ou boulevard du site
+    repere = Column(String(150), nullable=True)
     plan_origine = Column(String(255), nullable=True)
     plan_modelise = Column(String(255), nullable=True)
     latitude = Column(Float, nullable=True)

@@ -1,0 +1,81 @@
+.term-entete h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.term-entete p {
+  margin: 4px 0 16px;
+  color: var(--texte-doux);
+}
+
+.term-fenetre {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--zn-hauteur-topbar) - 150px);
+  min-height: 320px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #1f2937;
+  box-shadow: var(--ombre-carte);
+}
+
+.term-barre {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  background: #1f2937;
+  color: #e5e7eb;
+  font-size: 12.5px;
+}
+
+.term-etat {
+  color: #f87171;
+}
+
+.term-etat.ok {
+  color: #4ade80;
+}
+
+.term-ecran {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: #0c0c0c;
+  color: #cccccc;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 14px;
+  line-height: 1.35;
+  cursor: text;
+}
+
+.term-ligne {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.term-saisie {
+  display: flex;
+  white-space: pre;
+}
+
+.term-saisie input,
+.term-capture {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  caret-color: #cccccc;
+}
+
+/* commande en cours : champ invisible qui capte Ctrl+C */
+.term-capture {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+}

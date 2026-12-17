@@ -1,0 +1,247 @@
+/* Barre d'outils de la carte d'un pays : colonne d'icônes, nom affiché au survol */
+.nm-outils {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #e6ebf5;
+  box-shadow: 0 10px 24px -12px rgba(31, 43, 62, 0.45);
+}
+
+.nm-outils-sep {
+  height: 1px;
+  margin: 2px 4px;
+  background: #e6ebf5;
+}
+
+.nm-outil {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--encre);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nm-outil:hover {
+  background: var(--bleu-50);
+  color: var(--bleu-500);
+}
+
+.nm-outil.actif {
+  color: #fff;
+  background: linear-gradient(135deg, #1d74f5, #17b3e6);
+}
+
+.nm-outil.vert.actif {
+  background: linear-gradient(135deg, #34d399, #16a34a);
+}
+
+.nm-outil:focus-visible {
+  outline: 2px solid var(--bleu-400);
+  outline-offset: 1px;
+}
+
+/* Nom de l'outil, à droite de l'icône, au survol ou au focus clavier */
+.nm-outil::after {
+  content: attr(data-libelle);
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translate(-4px, -50%);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #1f2b3e;
+  color: #fff;
+  font: 700 12.5px var(--police);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.nm-outil:hover::after,
+.nm-outil:focus-visible::after {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+/* Pays affiché, en tête de la barre */
+.nm-pays {
+  position: absolute;
+  top: 10px;
+  left: 68px;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #e6ebf5;
+  box-shadow: 0 10px 24px -12px rgba(31, 43, 62, 0.45);
+  font: 800 14px var(--police);
+  color: var(--encre);
+  white-space: nowrap;
+}
+
+/* Panneau Filtres : sélecteurs puis liste des sites retenus */
+.nm-filtres {
+  gap: 10px;
+  font-family: var(--police);
+  border-radius: 16px !important;
+}
+
+.nm-filtres-entete {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.nm-filtres-entete h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--encre);
+}
+
+.nm-fermer {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  background: #f1f4fb;
+  color: var(--encre);
+  cursor: pointer;
+}
+
+.nm-filtres select {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.nm-filtres-titre {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--bordure);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--encre);
+}
+
+.nm-filtres-titre button {
+  border: none;
+  background: none;
+  color: var(--bleu-500);
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.nm-liste-sites {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-right: -6px;
+  padding-right: 6px;
+}
+
+.nm-vide {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texte-doux);
+}
+
+.nm-site {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f7f9fe;
+  border: 1px solid #edf1fa;
+  border-left: 4px solid #1d74f5;
+}
+
+.nm-site.alerte {
+  background: #fff5f5;
+  border-color: #fde2e2;
+  border-left-color: #ef4444;
+}
+
+.nm-site-nom {
+  font-weight: 800;
+  color: var(--encre);
+}
+
+.nm-site.alerte .nm-site-nom {
+  color: #dc2626;
+}
+
+.nm-site-badge {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.nm-site-lieu {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--texte-doux);
+}
+
+.nm-site-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.nm-site-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 10px;
+  background: #e8edf8;
+  color: var(--encre);
+  font: 700 12.5px var(--police);
+  cursor: pointer;
+}
+
+.nm-site-actions button.principal {
+  color: #fff;
+  background: #1d74f5;
+}
+
+.nm-site.alerte .nm-site-actions button.principal {
+  background: #ef4444;
+}
+
+.nm-site-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

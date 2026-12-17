@@ -1,0 +1,804 @@
+/* Tableau de bord de supervision */
+.db {
+  --db-ok: #16a34a;
+  --db-alerte: #d97706;
+  --db-critique: #dc2626;
+  --db-piste: #eef2f9;
+  --db-grille: #e7ebf3;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1500px;
+}
+
+/* En-tête */
+.db-entete {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.db-entete h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--encre);
+}
+
+.db-entete p {
+  margin: 2px 0 0;
+  color: var(--texte-doux);
+}
+
+.db-maj {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--texte-doux);
+}
+
+.db-direct {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--db-ok);
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+}
+
+.db-erreur {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+/* Bandeau d'état global */
+.db-bandeau {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 1px solid;
+}
+
+.db-bandeau.ok {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.db-bandeau.probleme {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.db-bandeau > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.db-bandeau strong {
+  font-size: 16px;
+  color: var(--encre);
+}
+
+.db-bandeau span:not(.db-bandeau-icone) {
+  font-size: 13.5px;
+  color: #475569;
+}
+
+.db-bandeau-icone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 900;
+  font-size: 17px;
+}
+
+.db-bandeau.ok .db-bandeau-icone {
+  background: var(--db-ok);
+}
+
+.db-bandeau.probleme .db-bandeau-icone {
+  background: var(--db-critique);
+}
+
+/* Indicateurs clés */
+.db-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.db-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid var(--bordure);
+  border-radius: 14px;
+  box-shadow: var(--ombre-carte);
+}
+
+.db-kpi-titre {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--texte-doux);
+}
+
+.db-kpi-valeur {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--encre);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-kpi.compte.critique .db-kpi-valeur {
+  color: var(--db-critique);
+}
+
+.db-kpi.compte.alerte .db-kpi-valeur {
+  color: var(--db-alerte);
+}
+
+.db-kpi:not(.compte).critique .db-kpi-detail {
+  color: var(--db-critique);
+  font-weight: 700;
+}
+
+.db-kpi-detail {
+  font-size: 12.5px;
+  color: var(--texte-doux);
+}
+
+.db-jauge {
+  height: 6px;
+  margin: 2px 0;
+  border-radius: 99px;
+  background: var(--db-piste);
+  overflow: hidden;
+}
+
+.db-jauge > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--bleu-500);
+}
+
+.db-point {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.db-point.critique {
+  background: var(--db-critique);
+}
+
+.db-point.alerte {
+  background: var(--db-alerte);
+}
+
+/* Grille des panneaux */
+.db-grille {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.db-large {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1000px) {
+  .db-grille {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.db-panneau {
+  min-width: 0;
+  padding: 18px 20px 20px;
+  background: #fff;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre-carte);
+}
+
+.db-panneau > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: -2px 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eef2f8;
+}
+
+.db-panneau h2 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--encre);
+}
+
+.db-panneau > header span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--texte-doux);
+}
+
+.db-panneau > header .pg-btn {
+  flex-shrink: 0;
+  margin: -4px -6px 0 0;
+}
+
+/* Onglets du tableau de bord */
+.db-onglets {
+  margin-bottom: 18px;
+}
+
+.pg-compteur.alerte {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.db-vide,
+.db-note {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--texte-doux);
+}
+
+.db-rien {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 13.5px;
+}
+
+.db-rien-icone {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #dcfce7;
+  color: var(--db-ok);
+  font-weight: 900;
+}
+
+/* État du parc : barre segmentée + légende */
+.db-segments {
+  display: flex;
+  gap: 2px;
+  height: 18px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--db-piste);
+}
+
+.db-segment {
+  min-width: 3px;
+  cursor: default;
+}
+
+.db-legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.db-legende li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: #334155;
+}
+
+.db-legende li.vide {
+  opacity: 0.5;
+}
+
+.db-legende strong {
+  color: var(--encre);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-legende-pct {
+  color: var(--texte-doux);
+  font-size: 12.5px;
+}
+
+.db-pastille {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  flex: none;
+}
+
+.db-pastille.petite {
+  width: 15px;
+  height: 15px;
+  font-size: 9.5px;
+}
+
+/* Barres horizontales (disponibilité par site, types) */
+.db-barres {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.db-barre {
+  display: grid;
+  grid-template-columns: minmax(90px, 32%) 1fr 54px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.db-barre-libelle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #334155;
+}
+
+.db-icone-probleme {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--db-critique);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.db-barre-piste {
+  height: 10px;
+  border-radius: 0 4px 4px 0;
+  background: var(--db-piste);
+  overflow: hidden;
+}
+
+.db-barre-remplie {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--bleu-500);
+}
+
+.db-barre-valeur {
+  text-align: right;
+  font-weight: 700;
+  color: var(--encre);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tableaux */
+.db-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.db-table th {
+  padding: 0 8px 8px;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--texte-doux);
+  border-bottom: 1px solid var(--db-grille);
+}
+
+.db-table td {
+  padding: 8px;
+  border-bottom: 1px solid #f1f4f9;
+  color: #334155;
+}
+
+.db-table tr:last-child td {
+  border-bottom: none;
+}
+
+.db-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.secondaire {
+  color: var(--texte-doux);
+  font-size: 12.5px;
+}
+
+.mono {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12.5px;
+}
+
+.db-etat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+/* Alertes */
+.db-alertes,
+.db-activite {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.db-alertes li,
+.db-activite li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f4f9;
+  font-size: 13px;
+  color: #334155;
+}
+
+.db-alertes li:last-child,
+.db-activite li:last-child {
+  border-bottom: none;
+}
+
+.db-alerte-message {
+  font-weight: 600;
+  color: var(--encre);
+}
+
+.db-gravite {
+  flex: none;
+  min-width: 92px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.db-gravite.g5 {
+  background: #7f1d1d;
+  color: #fff;
+}
+
+.db-gravite.g4 {
+  background: #dc2626;
+  color: #fff;
+}
+
+.db-gravite.g3 {
+  background: #f18a59;
+  color: #fff;
+}
+
+.db-gravite.g2 {
+  background: #fbb315;
+  color: #0b0b0b;
+}
+
+.db-gravite.g1 {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+/* Activité récente */
+.db-fleche {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-weight: 900;
+  font-size: 13px;
+}
+
+.db-fleche.ok {
+  background: #dcfce7;
+  color: var(--db-ok);
+}
+
+.db-fleche.critique {
+  background: #fee2e2;
+  color: var(--db-critique);
+}
+
+/* Infobulle au survol */
+.db-infobulle {
+  position: fixed;
+  z-index: 2000;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.3);
+}
+
+/* Activité en pleine largeur : deux colonnes */
+.db-large .db-activite {
+  display: block;
+  columns: 2;
+  column-gap: 28px;
+}
+
+.db-large .db-activite li {
+  break-inside: avoid;
+}
+
+@media (max-width: 1000px) {
+  .db-large .db-activite {
+    columns: 1;
+  }
+}
+
+/* Indicateurs : pastille d'icône colorée (comme les cartes de la maquette) */
+.db-kpi-haut {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.db-kpi-icone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: #fff;
+}
+
+.db-kpi-icone.bleu { background: linear-gradient(135deg, #2f8bff, #1565e8); }
+.db-kpi-icone.cyan { background: linear-gradient(135deg, #3fd0ee, #17a5d6); }
+.db-kpi-icone.rouge { background: linear-gradient(135deg, #fb7185, #e5484d); }
+.db-kpi-icone.orange { background: linear-gradient(135deg, #fbbf24, #f08c1a); }
+.db-kpi-icone.violet { background: linear-gradient(135deg, #a78bfa, #7c5ce6); }
+.db-kpi-icone.vert { background: linear-gradient(135deg, #34d399, #12a87a); }
+
+/* État du parc : anneau à gauche, légende à droite */
+.db-parc {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.db-legende.verticale {
+  flex: 1;
+  min-width: 200px;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.db-legende.verticale li {
+  display: grid;
+  grid-template-columns: 18px 1fr auto 52px;
+  gap: 10px;
+}
+
+.db-legende.verticale .db-legende-pct {
+  text-align: right;
+}
+
+.gt-anneau {
+  width: 170px;
+  height: 170px;
+  flex: none;
+}
+
+.gt-anneau-valeur {
+  font-size: 22px;
+  font-weight: 800;
+  fill: var(--encre);
+  font-family: var(--police);
+}
+
+.gt-anneau-libelle {
+  font-size: 10.5px;
+  fill: var(--texte-doux);
+  font-family: var(--police);
+}
+
+/* Courbe 24 h */
+.gt-courbe {
+  position: relative;
+}
+
+.gt-courbe svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.gt-grille {
+  stroke: #e9eef6;
+  stroke-width: 1;
+}
+
+.gt-axe {
+  font-size: 11px;
+  fill: #8a97ab;
+  font-family: var(--police);
+}
+
+.gt-reticule {
+  stroke: #94a3b8;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.gt-bulle {
+  position: absolute;
+  top: -6px;
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #1f2b3e;
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Histogramme des pannes */
+.gt-histo-colonnes {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  height: 160px;
+}
+
+.gt-histo-jour {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gt-histo-valeur {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--encre);
+  min-height: 16px;
+}
+
+.gt-histo-barre {
+  width: 70%;
+  max-width: 38px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, #f87171, #e5484d);
+}
+
+.gt-histo-libelle {
+  font-size: 11.5px;
+  color: #8a97ab;
+  white-space: nowrap;
+  border-top: 1px solid #dfe6f0;
+  width: 100%;
+  text-align: center;
+  padding-top: 4px;
+}
+
+/* Horloge de l'en-tête */
+.db-horloge {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 10px 16px;
+  background: #fff;
+  border: 1px solid var(--bordure);
+  border-radius: 14px;
+  box-shadow: var(--ombre-carte);
+}
+
+.db-horloge-temps {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.db-horloge-heure {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--encre);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+
+.db-horloge-heure span {
+  font-size: 16px;
+  color: var(--texte-doux);
+}
+
+.db-horloge-date {
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.db-direct.en-retard {
+  background: var(--db-alerte);
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
+}
+
+.db-actualiser.pg-btn {
+  height: 28px;
+  margin-left: 6px;
+  padding: 0 10px;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--bleu-600);
+}
+
+.db-actualiser .tourne {
+  display: inline-block;
+  animation: db-tourne 0.8s linear infinite;
+}
+
+@keyframes db-tourne {
+  to {
+    transform: rotate(360deg);
+  }
+}
